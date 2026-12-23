@@ -7,37 +7,37 @@
     "env": {
         "API_ID": {
             "description": "Get this value from https://my.telegram.org",
-            "value": "39707444",
+            "value": "",
             "required": true
         },
         "API_HASH": {
             "description": "Get this value from https://my.telegram.org",
-            "value": "da6b569c0cf31be7986eb49a55f6ce9b",
+            "value": "",
             "required": true
         },
         "BOT_TOKEN": {
             "description": "A Bot's token from Botfather",
-            "value": "8871554246:AAEgiu0vvRd0_IqXkCfkkt36wPHLFLY9oPA",
+            "value": "",
             "required": true
         },
         "MONGO_URL": {
             "description": "Get a mongodb url from https://cloud.mongodb.com.",
-            "value": "mongodb+srv://yaryigmail88_db_user:eEz1aVPrbyk07Kbe@cluster0.hwl4jsw.mongodb.net/",
+            "value": "",
             "required": true
         },
         "LOGGER_ID": {
             "description": "Your log group ID, add your bot there and promote as an admin.",
-            "value": "-1005715817800",
+            "value": "",
             "required": true
         },
         "OWNER_ID": {
             "description": "The user id of user whom you would like to add as OWNER.",
-            "value": "8723768792",
+            "value": "",
             "required": true
         },
         "SESSION": {
             "description": "A Pyrogram v2 String Session from @StringFatherBot on Telegram.",
-            "value": "1BVtsOI4BuzHkerjGklz-cRfhasxz_bVrRe9qOhrWCn8RLifcDWZqnaCRJXnaAitFjtKEGiNAN3aTn3JUagnWWxooewS9yDobtLj82GGBPO2ngj_v9Qeg892w1wmMCW9WS1qiM0eAZvwCex2rkGABBaZCMwzcui71zxj66nkpVoBFZyMnD2TBkb7OO9edITnHKxKyK_MnSQ5TpqblVT7CgQkSVR8xgEd5WrI2f28p5GxMsD8sp_lQsHcGkoqB-xagJVSxcRaBQ3ehSlYxnm1APXgBYmSV-EfslI8CnjnOjJEnkLvGtH6i6JPVR3CWdaBFwoPejFQaL1RGIdUXRa_BsKKhgXZmXPA=",
+            "value": "",
             "required": true
         }
     }
