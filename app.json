@@ -1,43 +1,43 @@
 {
-    "name": "AnonX Music",
+    "name": "​˚₊𝐂ᴇʟᴇsᴛᴇ ✘ 𝐌ᴜsɪᴄ​˚",
     "description": "A Telegram Music Player Bot, written in Python with Pyrogram and Py-Tgcalls.",
-    "logo": "https://te.legra.ph/file/b8a0c1a00db3e57522b53.jpg",
+    "logo": "https://i.postimg.cc/ydR0Zq2S/IMG-20261223-224043.jpg",
     "keywords": ["python3", "telegram", "bot", "music-bot"],
     "stack": "container",
     "env": {
         "API_ID": {
             "description": "Get this value from https://my.telegram.org",
-            "value": "",
+            "value": "39707444",
             "required": true
         },
         "API_HASH": {
             "description": "Get this value from https://my.telegram.org",
-            "value": "",
+            "value": "da6b569c0cf31be7986eb49a55f6ce9b",
             "required": true
         },
         "BOT_TOKEN": {
             "description": "A Bot's token from Botfather",
-            "value": "",
+            "value": "8871554246:AAEgiu0vvRd0_IqXkCfkkt36wPHLFLY9oPA",
             "required": true
         },
         "MONGO_URL": {
             "description": "Get a mongodb url from https://cloud.mongodb.com.",
-            "value": "",
+            "value": "mongodb+srv://yaryigmail88_db_user:eEz1aVPrbyk07Kbe@cluster0.hwl4jsw.mongodb.net/",
             "required": true
         },
         "LOGGER_ID": {
             "description": "Your log group ID, add your bot there and promote as an admin.",
-            "value": "",
+            "value": "-1005715817800",
             "required": true
         },
         "OWNER_ID": {
             "description": "The user id of user whom you would like to add as OWNER.",
-            "value": "",
+            "value": "8723768792",
             "required": true
         },
         "SESSION": {
             "description": "A Pyrogram v2 String Session from @StringFatherBot on Telegram.",
-            "value": "",
+            "value": "1BVtsOI4BuzHkerjGklz-cRfhasxz_bVrRe9qOhrWCn8RLifcDWZqnaCRJXnaAitFjtKEGiNAN3aTn3JUagnWWxooewS9yDobtLj82GGBPO2ngj_v9Qeg892w1wmMCW9WS1qiM0eAZvwCex2rkGABBaZCMwzcui71zxj66nkpVoBFZyMnD2TBkb7OO9edITnHKxKyK_MnSQ5TpqblVT7CgQkSVR8xgEd5WrI2f28p5GxMsD8sp_lQsHcGkoqB-xagJVSxcRaBQ3ehSlYxnm1APXgBYmSV-EfslI8CnjnOjJEnkLvGtH6i6JPVR3CWdaBFwoPejFQaL1RGIdUXRa_BsKKhgXZmXPA=",
             "required": true
         }
     }
