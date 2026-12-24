@@ -47,7 +47,17 @@ class Userbot(Client):
             3: self.three,
         }
         client = clients[num]
-        await client.start()
+        session = getattr(client, "session_string", "") or ""
+        if session and len(session.rstrip("=")) % 4 == 1:
+            raise SystemExit(
+                f"SESSION{'' if num == 1 else num} is incomplete or corrupted "
+                f"({len(session)} characters, expected about 362). "
+                "Paste the full string session again in the environment settings."
+            )
+        try:
+            await client.start()
+        except Exception as e:
+            raise SystemExit(f"SESSION{'' if num == 1 else num} login failed: {type(e).__name__}: {e}") from e
         try:
             await client.send_message(config.LOGGER_ID, "Assistant Started")
         except Exception:
