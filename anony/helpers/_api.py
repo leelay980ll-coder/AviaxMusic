@@ -2,6 +2,7 @@
 # Licensed under the MIT License.
 # This file is part of AviaxMusic
 
+import os
 import re
 import asyncio
 
@@ -44,9 +45,11 @@ class NexGenApi:
                     file_name = vid_id + (".mp4" if video else ".mp3")
 
                 fname = f"downloads/{file_name}"
-                async with aiofiles.open(fname, "wb") as f:
+                # Write to .part first so a half-downloaded file is never played.
+                async with aiofiles.open(fname + ".part", "wb") as f:
                     async for chunk in resp.content.iter_chunked(self.chunk_limit):
                         if chunk: await f.write(chunk)
+                os.replace(fname + ".part", fname)
 
                 if video: self.v_cache[vid_id] = fname
                 else: self.dl_cache[vid_id] = fname

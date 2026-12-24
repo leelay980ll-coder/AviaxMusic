@@ -4,6 +4,7 @@
 
 
 import asyncio
+import os
 
 from ntgcalls import (ConnectionNotFound, TelegramServerError,
                       RTMPStreamingUnsupported, ConnectionError)
@@ -21,27 +22,22 @@ from anony.helpers import Media, Track, buttons
 class TgCall(PyTgCalls):
     def __init__(self):
         self.clients = []
+        self.no_9d: set[int] = set()
+        self.resolve_tasks: set[asyncio.Task] = set()
         self.prefetch_tasks: dict[int, asyncio.Task] = {}
 
-    async def _prefetch_next(self, chat_id: int) -> None:
-        next_media = queue.get_next(chat_id, check=True)
-        if not isinstance(next_media, Track) or next_media.file_path:
-            return
-        try:
-            next_media.file_path = await yt.download(
-                next_media.id,
-                video=next_media.video,
-            )
-        except Exception as exc:
-            logger.warning("Prefetch failed for %s: %s", next_media.id, exc)
-
     def _schedule_prefetch(self, chat_id: int) -> None:
-        task = self.prefetch_tasks.get(chat_id)
-        if task and not task.done():
-            return
-        self.prefetch_tasks[chat_id] = asyncio.create_task(
-            self._prefetch_next(chat_id)
-        )
+        current = queue.get_current(chat_id)
+        if isinstance(current, Track):
+            yt.cache_later(current.id, current.video)
+        next_media = queue.get_next(chat_id, check=True)
+        if isinstance(next_media, Track):
+            yt.cache_later(next_media.id, next_media.video, delay=20)
+            # Look up the next link early so /skip starts faster.
+            if not yt.local_path(next_media.id, next_media.video):
+                task = asyncio.create_task(yt.stream(next_media.id, next_media.video))
+                self.resolve_tasks.add(task)
+                task.add_done_callback(self.resolve_tasks.discard)
 
     async def pause(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
@@ -55,9 +51,6 @@ class TgCall(PyTgCalls):
 
     async def stop(self, chat_id: int) -> None:
         client = await db.get_assistant(chat_id)
-        current = queue.get_current(chat_id)
-        if current:
-            await yt.cleanup_progressive(current.file_path)
         queue.clear(chat_id)
         await db.remove_call(chat_id)
         await db.set_loop(chat_id, 0)
@@ -85,41 +78,64 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             return await self.play_next(chat_id)
 
-        ffmpeg_parameters = None
-        if seek_time > 1:
-            ffmpeg_parameters = f"-ss {seek_time} {ffmpeg_parameters or ''}".strip()
+        def _build(use_filter: bool = True) -> types.MediaStream:
+            path = media.file_path
+            remote = path.startswith(("http://", "https://"))
+            before = []
+            if seek_time > 1:
+                before.append(f"-ss {seek_time}")
+            if remote:
+                before.append("-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5")
+            params = " ".join(before)
+            # Skip the effect when the server is overloaded.
+            busy = os.getloadavg()[0] > (os.cpu_count() or 1) * 0.9
+            if use_filter and config.AUDIO_FILTER and not busy and chat_id not in self.no_9d:
+                params = f"{params} --audio ---mid -af {config.AUDIO_FILTER}".strip()
+            return types.MediaStream(
+                media_path=path,
+                audio_parameters=types.AudioQuality.HIGH,
+                video_parameters=types.VideoQuality.HD_720p,
+                audio_flags=types.MediaStream.Flags.REQUIRED,
+                video_flags=(
+                    types.MediaStream.Flags.AUTO_DETECT
+                    if media.video
+                    else types.MediaStream.Flags.IGNORE
+                ),
+                headers=yt.stream_headers.get(path) or None,
+                ffmpeg_parameters=params or None,
+            )
 
-        stream = types.MediaStream(
-            media_path=media.file_path,
-            audio_parameters=types.AudioQuality.HIGH,
-            video_parameters=types.VideoQuality.HD_720p,
-            audio_flags=types.MediaStream.Flags.REQUIRED,
-            video_flags=(
-                types.MediaStream.Flags.AUTO_DETECT
-                if media.video
-                else types.MediaStream.Flags.IGNORE
-            ),
-            ffmpeg_parameters=ffmpeg_parameters,
-        )
+        async def _play(use_filter: bool = True):
+            await client.play(
+                chat_id=chat_id,
+                stream=_build(use_filter),
+                config=types.GroupCallConfig(auto_start=False),
+            )
+
+        # A saved file is steadier than a URL, and URLs expire.
+        if isinstance(media, Track):
+            if local := yt.local_path(media.id, media.video):
+                media.file_path = local
+            elif media.file_path.startswith("http"):
+                media.file_path = await yt.stream(media.id, media.video) or media.file_path
+
         try:
             try:
-                await client.play(
-                    chat_id=chat_id,
-                    stream=stream,
-                    config=types.GroupCallConfig(auto_start=False),
-                )
-            except Exception:
-                if not ffmpeg_parameters or not config.AUDIO_FILTER:
+                await _play()
+            except (exceptions.NoActiveGroupCall, ConnectionError, ConnectionNotFound,
+                    TelegramServerError, RTMPStreamingUnsupported):
+                raise
+            except Exception as exc:
+                logger.warning("Playback failed for %s: %r; retrying", media.id, exc)
+                if isinstance(media, Track) and media.file_path.startswith("http"):
+                    media.file_path = await yt.download(media.id, video=media.video)
+                    if not media.file_path:
+                        raise FileNotFoundError
+                    await _play()
+                elif config.AUDIO_FILTER:
+                    await _play(use_filter=False)
+                else:
                     raise
-                # Never let an optional 9D filter prevent playback. Retry the
-                # same source raw so the assistant stays in the voice chat.
-                logger.warning("Audio filter failed for %s; retrying raw stream", media.id)
-                stream.ffmpeg_parameters = f"-ss {seek_time}" if seek_time > 1 else None
-                await client.play(
-                    chat_id=chat_id,
-                    stream=stream,
-                    config=types.GroupCallConfig(auto_start=False),
-                )
             if not seek_time:
                 media.time = 1
                 await db.add_call(chat_id)
@@ -180,11 +196,6 @@ class TgCall(PyTgCalls):
             await self.stop(chat_id)
             await message.edit_text(_lang["error_no_call"])
         except exceptions.NoAudioSourceFound:
-            if isinstance(media.file_path, str) and media.file_path.startswith(("http://", "https://")):
-                logger.warning("Direct stream rejected for %s; falling back to local download", media.id)
-                media.file_path = await yt.download(media.id, video=media.video)
-                if media.file_path:
-                    return await self.play_media(chat_id, message, media, seek_time)
             await message.edit_text(_lang["error_no_audio"])
             await self.play_next(chat_id)
         except (ConnectionError, ConnectionNotFound, TelegramServerError):
@@ -193,6 +204,11 @@ class TgCall(PyTgCalls):
         except RTMPStreamingUnsupported:
             await self.stop(chat_id)
             await message.edit_text(_lang["error_rtmp"])
+        except Exception:
+            # One broken song must not stall the whole queue.
+            logger.exception("Could not play %s", media.id)
+            await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
+            await self.play_next(chat_id)
 
 
     async def replay(self, chat_id: int) -> None:
@@ -200,6 +216,8 @@ class TgCall(PyTgCalls):
             return
 
         media = queue.get_current(chat_id)
+        if not media:
+            return await self.stop(chat_id)
         _lang = await lang.get_lang(chat_id)
         msg = await app.send_message(chat_id=chat_id, text=_lang["play_again"])
         media.message_id = msg.id
@@ -211,9 +229,6 @@ class TgCall(PyTgCalls):
             await db.set_loop(chat_id, loop - 1)
             return await self.replay(chat_id)
 
-        current = queue.get_current(chat_id)
-        if current:
-            await yt.cleanup_progressive(current.file_path)
         media = queue.get_next(chat_id)
         try:
             if media.message_id:
@@ -232,11 +247,7 @@ class TgCall(PyTgCalls):
         _lang = await lang.get_lang(chat_id)
         msg = await app.send_message(chat_id=chat_id, text=_lang["play_next"])
         if not media.file_path:
-            media.file_path = (
-                await yt.progressive(media.id)
-                if not media.video
-                else await yt.download(media.id, video=media.video)
-            )
+            media.file_path = await yt.resolve(media.id, media.video)
             if not media.file_path:
                 await self.play_next(chat_id)
                 return await msg.edit_text(

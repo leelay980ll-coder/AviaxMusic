@@ -3,6 +3,7 @@
 # This file is part of AnonXMusic
 
 
+import asyncio
 import os
 import aiohttp
 from PIL import (Image, ImageDraw, ImageEnhance,
@@ -39,6 +40,13 @@ class Thumbnail:
                 return output
 
             await self.save_thumb(temp, song.thumbnail)
+            # Image work runs in a thread so it does not stall the bot.
+            return await asyncio.to_thread(self._render, song, temp, output, size)
+        except Exception:
+            return None
+
+    def _render(self, song: Track, temp: str, output: str, size) -> str | None:
+        try:
             thumb = Image.open(temp).convert("RGBA").resize(
                 size, Image.Resampling.LANCZOS,
             )
@@ -73,4 +81,4 @@ class Thumbnail:
             except Exception: pass
             return output
         except Exception:
-            config.DEFAULT_THUMB
+            return None

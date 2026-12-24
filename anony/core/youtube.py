@@ -5,6 +5,8 @@
 
 import os
 import re
+import sys
+import shutil
 import yt_dlp
 import random
 import asyncio
@@ -24,7 +26,10 @@ class YouTube:
         self.download_locks: dict[str, asyncio.Lock] = {}
         self.stream_locks: dict[str, asyncio.Lock] = {}
         self.stream_cache: dict[tuple[str, bool], tuple[float, str]] = {}
-        self.fifo_processes: dict[str, asyncio.subprocess.Process] = {}
+        self.stream_headers: dict[str, dict] = {}
+        self.cache_tasks: dict[tuple[str, bool], asyncio.Task] = {}
+        # One background download at a time so playback keeps the CPU.
+        self.cache_slot = asyncio.Semaphore(1)
         self.search_cache: dict[tuple[str, bool], tuple[float, Track]] = {}
         self.base = "https://www.youtube.com/watch?v="
         self.cookies = []
@@ -133,167 +138,156 @@ class YouTube:
             pass
         return tracks
 
-    async def stream(self, video_id: str, video: bool = False) -> str | None:
-        """Resolve a short-lived media URL so playback can start without a full download."""
-        cache_key = (video_id, video)
-        cached = self.stream_cache.get(cache_key)
-        if cached and time.monotonic() - cached[0] < 300:
-            return cached[1]
+    def local_path(self, video_id: str, video: bool = False) -> str | None:
+        """Return a finished cached file, if there is one."""
+        for ext in (("mp4",) if video else ("webm", "m4a", "opus", "mp3")):
+            path = Path(f"downloads/{video_id}.{ext}")
+            if path.is_file() and path.stat().st_size > 0:
+                # Mark as recently used so popular songs are pruned last.
+                os.utime(path)
+                return str(path)
+        return None
 
+    async def stream(self, video_id: str, video: bool = False) -> str | None:
+        """Resolve a short-lived media URL so playback can start without a download."""
+        key = (video_id, video)
         lock = self.stream_locks.setdefault(video_id, asyncio.Lock())
         async with lock:
-            cached = self.stream_cache.get(cache_key)
+            cached = self.stream_cache.get(key)
             if cached and time.monotonic() - cached[0] < 300:
                 return cached[1]
+            opts = {
+                "quiet": True,
+                "noplaylist": True,
+                "geo_bypass": True,
+                "no_warnings": True,
+                "nocheckcertificate": True,
+                "socket_timeout": 10,
+                "cookiefile": self.get_cookies(),
+                # Video needs ONE url that carries both picture and sound.
+                "format": (
+                    "best[height<=?720][acodec!=none][vcodec!=none]"
+                    if video
+                    else "bestaudio[acodec=opus]/bestaudio/best"
+                ),
+            }
+
+            def _extract():
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    return ydl.extract_info(self.base + video_id, download=False)
+
             try:
-                url = self.base + video_id
-                cookie = self.get_cookies()
-                opts = {
-                    "quiet": True,
-                    "noplaylist": True,
-                    "geo_bypass": True,
-                    "no_warnings": True,
-                    "nocheckcertificate": True,
-                    "cookiefile": cookie,
-                    "format": (
-                        "bestvideo[height<=?720]+bestaudio/best[height<=?720]"
-                        if video
-                        else "bestaudio[acodec=opus]/bestaudio"
-                    ),
-                }
-
-                def _extract():
-                    with yt_dlp.YoutubeDL(opts) as ydl:
-                        info = ydl.extract_info(url, download=False)
-                        return info.get("url") if info else None
-
-                stream_url = await asyncio.wait_for(
-                    asyncio.to_thread(_extract),
-                    timeout=min(config.DOWNLOAD_TIMEOUT, 45),
-                )
-                if stream_url:
-                    self.stream_cache[cache_key] = (time.monotonic(), stream_url)
-                    if len(self.stream_cache) > 128:
-                        oldest = min(self.stream_cache, key=lambda key: self.stream_cache[key][0])
-                        self.stream_cache.pop(oldest, None)
-                    return stream_url
+                info = await asyncio.wait_for(asyncio.to_thread(_extract), timeout=30)
+                url = info.get("url") if info else None
+                if not url:
+                    return None
+                if len(self.stream_cache) >= 128:
+                    self.stream_cache.clear()
+                    self.stream_headers.clear()
+                self.stream_cache[key] = (time.monotonic(), url)
+                self.stream_headers[url] = info.get("http_headers") or {}
+                return url
             except Exception as exc:
                 logger.warning("Direct stream resolve failed for %s: %s", video_id, exc)
-            return None
+                return None
+
+    async def resolve(self, video_id: str, video: bool = False) -> str | None:
+        """Cached file first, then direct stream, then full download."""
+        return (
+            self.local_path(video_id, video)
+            or await self.stream(video_id, video)
+            or await self.download(video_id, video)
+        )
+
+    def cache_later(self, video_id: str, video: bool = False, delay: int = 8) -> None:
+        """Download in the background, after playback has started."""
+        key = (video_id, video)
+        task = self.cache_tasks.get(key)
+        if self.local_path(video_id, video) or (task and not task.done()):
+            return
+
+        async def _run():
+            await asyncio.sleep(delay)
+            async with self.cache_slot:
+                await self.download(video_id, video)
+
+        task = asyncio.create_task(_run())
+        self.cache_tasks[key] = task
+        task.add_done_callback(lambda _: self.cache_tasks.pop(key, None))
+
+    def prune_cache(self) -> None:
+        """Delete the oldest downloads so the disk never fills up."""
+        limit = float(os.getenv("MAX_CACHE_GB", "4")) * 1024**3
+        files = []
+        for path in Path("downloads").iterdir():
+            try:
+                stat = path.stat()
+                files.append((stat.st_mtime, stat.st_size, path))
+            except OSError:
+                pass
+        total = sum(f[1] for f in files)
+        now = time.time()
+        for mtime, size, path in sorted(files):
+            if total <= limit:
+                break
+            # Recent files may still be playing or downloading.
+            if now - mtime > 3 * 3600:
+                path.unlink(missing_ok=True)
+                total -= size
 
     async def download(self, video_id: str, video: bool = False) -> str | None:
         lock = self.download_locks.setdefault(video_id, asyncio.Lock())
         async with lock:
-            # NTgCalls can pass Opus through directly from WebM/Ogg. AAC/M4A
-            # requires decode/resample/re-encode and is more likely to stutter.
-            ext = "mp4" if video else "webm"
-            filename = Path(f"downloads/{video_id}.{ext}")
-            if filename.is_file() and filename.stat().st_size > 0:
-                return str(filename)
+            if found := self.local_path(video_id, video):
+                return found
+            self.prune_cache()
 
-            for attempt in range(1, config.DOWNLOAD_RETRIES + 1):
+            if self.api:
                 try:
-                    if self.api:
-                        file_path = await asyncio.wait_for(
-                            self.api.download(video_id, video),
-                            timeout=config.DOWNLOAD_TIMEOUT,
-                        )
-                        if file_path and Path(file_path).is_file():
-                            return file_path
-
-                    url = self.base + video_id
-                    cookie = self.get_cookies()
-                    base_opts = {
-                        "outtmpl": "downloads/%(id)s.%(ext)s",
-                        "quiet": True,
-                        "noplaylist": True,
-                        "concurrent_fragment_downloads": 8,
-                        "retries": 3,
-                        "fragment_retries": 3,
-                        "socket_timeout": 15,
-                        "geo_bypass": True,
-                        "no_warnings": True,
-                        "overwrites": False,
-                        "nocheckcertificate": True,
-                        "cookiefile": cookie,
-                    }
-                    if video:
-                        ydl_opts = {
-                            **base_opts,
-                            "format": "(bestvideo[height<=?720][width<=?1280][ext=mp4])+(bestaudio)",
-                            "merge_output_format": "mp4",
-                        }
-                    else:
-                        ydl_opts = {
-                            **base_opts,
-                            # Opus in WebM is passed through by NTgCalls,
-                            # avoiding a real-time AAC decode/re-encode step.
-                            "format": (
-                                "bestaudio[ext=webm][acodec=opus]/"
-                                "bestaudio[acodec=opus]/bestaudio"
-                            ),
-                        }
-
-                    def _download():
-                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                            ydl.download([url])
-
-                    await asyncio.wait_for(
-                        asyncio.to_thread(_download),
+                    path = await asyncio.wait_for(
+                        self.api.download(video_id, video),
                         timeout=config.DOWNLOAD_TIMEOUT,
                     )
-                    if filename.is_file() and filename.stat().st_size > 0:
-                        return str(filename)
-                except asyncio.TimeoutError:
-                    logger.warning("Download timed out for %s (attempt %s)", video_id, attempt)
-                except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError) as exc:
-                    logger.warning("Download failed for %s (attempt %s): %s", video_id, attempt, exc)
+                    if path and Path(path).is_file():
+                        return path
                 except Exception as exc:
-                    logger.warning("Download failed for %s (attempt %s): %s", video_id, attempt, exc)
+                    logger.warning("API download failed for %s: %s", video_id, exc)
+
+            # A separate low-priority process: it cannot block the bot, and it
+            # can really be killed on timeout (a thread cannot).
+            cmd = ["nice", "-n", "15"] if shutil.which("nice") else []
+            cmd += [
+                sys.executable, "-m", "yt_dlp", "--quiet", "--no-warnings",
+                "--no-playlist", "--geo-bypass", "--no-check-certificates",
+                "--retries", "3", "--socket-timeout", "15",
+                "--limit-rate", "3M", "-o", "downloads/%(id)s.%(ext)s",
+            ]
+            if cookie := self.get_cookies():
+                cmd += ["--cookies", cookie]
+            if video:
+                cmd += ["-f", "bestvideo[height<=?720][ext=mp4]+bestaudio/best[height<=?720]",
+                        "--merge-output-format", "mp4"]
+            else:
+                cmd += ["-f", "bestaudio[acodec=opus]/bestaudio[ext=m4a]/bestaudio"]
+            cmd.append(self.base + video_id)
+
+            for attempt in range(1, config.DOWNLOAD_RETRIES + 1):
+                process = None
+                try:
+                    process = await asyncio.create_subprocess_exec(
+                        *cmd,
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    await asyncio.wait_for(process.wait(), config.DOWNLOAD_TIMEOUT)
+                    if found := self.local_path(video_id, video):
+                        return found
+                except Exception as exc:
+                    logger.warning("Download error for %s: %r", video_id, exc)
+                finally:
+                    if process and process.returncode is None:
+                        process.kill()
+                logger.warning("Download failed for %s (attempt %s)", video_id, attempt)
                 if attempt < config.DOWNLOAD_RETRIES:
-                    await asyncio.sleep(min(2 ** attempt, 8))
+                    await asyncio.sleep(2 ** attempt)
             return None
-
-    async def progressive(self, video_id: str) -> str | None:
-        """Start local FIFO playback while the permanent cache downloads."""
-        cached = Path(f"downloads/{video_id}.webm")
-        if cached.is_file() and cached.stat().st_size > 0:
-            return str(cached)
-
-        stream_url = await self.stream(video_id)
-        if not stream_url:
-            return None
-
-        fifo = Path("cache") / f"{video_id}.fifo"
-        try:
-            fifo.unlink(missing_ok=True)
-            os.mkfifo(fifo, 0o600)
-            process = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
-                "-reconnect", "1", "-reconnect_streamed", "1",
-                "-reconnect_delay_max", "5", "-fflags", "+genpts",
-                "-i", stream_url, "-vn", "-ac", "2", "-ar", "48000",
-                "-c:a", "pcm_s16le", "-f", "wav", str(fifo),
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=asyncio.subprocess.DEVNULL,
-                stderr=asyncio.subprocess.DEVNULL,
-            )
-            self.fifo_processes[str(fifo)] = process
-            asyncio.create_task(self.download(video_id))
-            return str(fifo)
-        except Exception as exc:
-            logger.warning("Progressive FIFO failed for %s: %s", video_id, exc)
-            fifo.unlink(missing_ok=True)
-            return None
-
-    async def cleanup_progressive(self, path: str | None) -> None:
-        if not path or not path.endswith(".fifo"):
-            return
-        process = self.fifo_processes.pop(path, None)
-        if process and process.returncode is None:
-            process.terminate()
-            try:
-                await asyncio.wait_for(process.wait(), timeout=2)
-            except asyncio.TimeoutError:
-                process.kill()
-        Path(path).unlink(missing_ok=True)

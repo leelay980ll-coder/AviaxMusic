@@ -3,8 +3,6 @@
 # This file is part of AnonXMusic
 
 
-from pathlib import Path
-
 from pyrogram import filters, types
 
 from anony import anon, app, config, db, lang, queue, tg, yt
@@ -125,27 +123,10 @@ async def play_hndlr(
             return
 
     if not file.file_path:
-        fname = f"downloads/{file.id}.{'mp4' if video else 'webm'}"
-        if Path(fname).is_file() and Path(fname).stat().st_size > 0:
-            file.file_path = fname
-        else:
-            await sent.edit_text(m.lang["play_downloading"])
-            # Start from a local FIFO immediately; permanent caching continues
-            # in the background so the next play uses the finished file.
-            file.file_path = (
-                await yt.progressive(file.id)
-                if not video
-                else await yt.download(file.id, video=video)
-            )
-            if not file.file_path:
-                file.file_path = await yt.download(file.id, video=video)
+        await sent.edit_text(m.lang["play_downloading"])
+        file.file_path = await yt.resolve(file.id, video)
 
     if not file.file_path:
-        return await sent.edit_text(
-            m.lang["error_no_file"].format(config.SUPPORT_CHAT)
-        )
-    source = Path(file.file_path)
-    if not source.is_file() and not source.is_fifo():
         return await sent.edit_text(
             m.lang["error_no_file"].format(config.SUPPORT_CHAT)
         )
