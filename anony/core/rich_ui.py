@@ -18,13 +18,11 @@ _KEEP = re.compile(r"(https?://\S+|\bt\.me/\S+|@\w+|(?<!\S)/[A-Za-z0-9_]+|&#?\w+
 
 
 def _font_text(value: str) -> str:
-    """Apply the requested Latin typeface without adding any letter spacing."""
-    value = re.sub(r"[ \t]{2,}", " ", value)
     return "".join(part if i % 2 else part.translate(_LATIN_FONT) for i, part in enumerate(_KEEP.split(value)))
 
 
 def font_html(value: str) -> str:
-    """Change visible Latin letters only; preserve tags, code and authored line breaks."""
+    """Change visible Latin letters only; preserve HTML tags/attributes and code."""
     out: list[str] = []
     code_depth = 0
     for part in _TAG.split(value):
@@ -33,15 +31,8 @@ def font_html(value: str) -> str:
             if match and match.group(1).lower() in {"code", "pre"}:
                 code_depth += -1 if part.startswith("</") else 1
             out.append(part)
-        elif code_depth > 0:
-            out.append(part)
         else:
-            # Explicit HTML breaks keep paragraphs/lines readable in Rich HTML too.
-            part = part.replace("\r\n", "\n").replace("\r", "\n")
-            part = _font_text(part)
-            part = re.sub(r"\n[ \t]*\n+", "<br/><br/>", part)
-            part = part.replace("\n", "<br/>")
-            out.append(part)
+            out.append(part if code_depth > 0 else _font_text(part))
     return "".join(out)
 
 
@@ -58,33 +49,16 @@ def quote_html(value: str) -> str:
     return _quote_body(value)
 
 
-def _button_rows(markup):
-    """Pair adjacent single-button rows so menus use more horizontal space."""
-    rows = []
-    singles = []
-
-    def flush_singles():
-        nonlocal singles
-        for index in range(0, len(singles), 2):
-            rows.append(singles[index:index + 2])
-        singles = []
-
-    for row in markup.inline_keyboard:
-        if len(row) == 1:
-            singles.append(row[0])
-        else:
-            flush_singles()
-            rows.append(list(row))
-    flush_singles()
-    return rows
-
-
 def _button_markup(markup) -> str | None:
-    """Convert a simple inline keyboard to Rich Message button rows."""
+    """Convert a simple inline keyboard to Rich Message button rows.
+
+    Unsupported button kinds return None so the caller can safely use the regular
+    inline keyboard instead.
+    """
     if not isinstance(markup, pyrogram.types.InlineKeyboardMarkup):
         return ""
     rows = []
-    for row in _button_rows(markup):
+    for row in markup.inline_keyboard:
         buttons = []
         for button in row:
             data = {key: value for key, value in vars(button).items() if key != "_client" and value is not None}
@@ -103,7 +77,7 @@ def _button_markup(markup) -> str | None:
                 return None
             buttons.append(f'<tg-button {attr} style="{style}">{text}</tg-button>')
         if buttons:
-            rows.append('<tg-button-row align="left">' + "".join(buttons) + "</tg-button-row>")
+            rows.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
     return "<hr/>".join(rows)
 
 
@@ -119,11 +93,11 @@ def rich_html(text: str, markup=None) -> str | None:
 
 
 def font_markup(markup):
-    """Return a compact, reflowed inline keyboard while preserving button behavior."""
+    """Return an inline keyboard with the requested font; preserve its semantics."""
     if not isinstance(markup, pyrogram.types.InlineKeyboardMarkup):
         return markup
     rows = []
-    for row in _button_rows(markup):
+    for row in markup.inline_keyboard:
         new_row = []
         for button in row:
             data = {key: value for key, value in vars(button).items() if key != "_client" and value is not None}
