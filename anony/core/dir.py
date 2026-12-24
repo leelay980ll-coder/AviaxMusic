@@ -8,7 +8,10 @@ import os
 import platform
 import shutil
 import stat
+import subprocess
 import tarfile
+import time
+import socket
 import zipfile
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -26,6 +29,11 @@ FFMPEG_URL = (
     "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
     "ffmpeg-master-latest-{arch}-gpl.tar.xz"
 )
+# Bundled MongoDB, used only when the configured MONGO_URL cannot be reached.
+MONGO_URL_TPL = "https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-debian12-7.0.14.tgz"
+MONGO_DATA_DIR = Path(".mongo-data").resolve()
+LOCAL_MONGO_URL = "mongodb://127.0.0.1:27017"
+_mongo_proc = None
 
 
 def _prepend_path(path: Path) -> None:
@@ -166,3 +174,70 @@ def ensure_dirs():
     for dir in ["cache", "downloads"]:
         Path(dir).mkdir(parents=True, exist_ok=True)
     logger.info("Cache directories updated.")
+
+
+def _port_open(host: str, port: int) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def _install_mongod() -> Path | None:
+    mongod = TOOLS_DIR / "mongodb" / "bin" / "mongod"
+    if mongod.exists():
+        return mongod
+
+    logger.info(f"Downloading MongoDB from {MONGO_URL_TPL} ...")
+    req = Request(MONGO_URL_TPL, headers={"User-Agent": "aviaxmusic-setup"})
+    with urlopen(req, timeout=300) as resp:
+        data = resp.read()
+
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+        for member in tf.getmembers():
+            if member.isfile() and member.name.endswith("/bin/mongod"):
+                src = tf.extractfile(member)
+                mongod.parent.mkdir(parents=True, exist_ok=True)
+                with open(mongod, "wb") as fh:
+                    shutil.copyfileobj(src, fh)
+                mongod.chmod(mongod.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+                return mongod
+    return None
+
+
+def start_local_mongo() -> bool:
+    """Download (once) and start a private MongoDB on 127.0.0.1:27017."""
+    global _mongo_proc
+    if _port_open("127.0.0.1", 27017):
+        return True
+    try:
+        mongod = _install_mongod()
+        if not mongod:
+            logger.warning("MongoDB archive did not contain a mongod binary")
+            return False
+        MONGO_DATA_DIR.mkdir(parents=True, exist_ok=True)
+        log_file = open(TOOLS_DIR / "mongod.log", "ab")
+        _mongo_proc = subprocess.Popen(
+            [
+                str(mongod),
+                "--dbpath", str(MONGO_DATA_DIR),
+                "--bind_ip", "127.0.0.1",
+                "--port", "27017",
+                "--wiredTigerCacheSizeGB", "0.25",
+            ],
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+        )
+        for _ in range(90):
+            if _port_open("127.0.0.1", 27017):
+                logger.info("Local MongoDB is ready on 127.0.0.1:27017")
+                return True
+            if _mongo_proc.poll() is not None:
+                break
+            time.sleep(1)
+        logger.warning("Local MongoDB did not start; see .tools/mongod.log")
+        return False
+    except Exception as exc:
+        logger.warning(f"Local MongoDB start failed: {exc}")
+        return False

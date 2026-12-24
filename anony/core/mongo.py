@@ -3,6 +3,7 @@
 # This file is part of AnonXMusic
 
 
+from contextlib import suppress
 from random import randint
 from time import time
 
@@ -17,7 +18,7 @@ class MongoDB:
         Initialize the MongoDB connection.
         """
         self.mongo = AsyncMongoClient(config.MONGO_URL, serverSelectionTimeoutMS=12500)
-        self.db = self.mongo.Anon
+        self._bind()
 
         self.admin_list = {}
         self.active_calls = {}
@@ -26,25 +27,36 @@ class MongoDB:
         self.cmd_delete = []
         self.loop = {}
         self.notified = []
-        self.cache = self.db.cache
         self.logger = False
         self.image_waiting = set()
         self.panel_inputs = {}
-
         self.assistant = {}
-        self.assistantdb = self.db.assistant
-
         self.auth = {}
-        self.authdb = self.db.auth
-
         self.chats = []
-        self.chatsdb = self.db.chats
-
         self.lang = {}
-        self.langdb = self.db.lang
-
         self.users = []
+
+    def _bind(self) -> None:
+        self.db = self.mongo.Anon
+        self.cache = self.db.cache
+        self.assistantdb = self.db.assistant
+        self.authdb = self.db.auth
+        self.chatsdb = self.db.chats
+        self.langdb = self.db.lang
         self.usersdb = self.db.users
+
+    async def _use_local(self, error: Exception) -> None:
+        from anony.core import dir
+
+        logger.warning(
+            f"MONGO_URL unreachable ({type(error).__name__}); falling back to a bundled local MongoDB."
+        )
+        if not dir.start_local_mongo():
+            raise SystemExit(f"Database connection failed: {type(error).__name__}") from error
+        with suppress(Exception):
+            await self.mongo.close()
+        self.mongo = AsyncMongoClient(dir.LOCAL_MONGO_URL, serverSelectionTimeoutMS=30000)
+        self._bind()
 
     async def connect(self) -> None:
         """Check if we can connect to the database.
@@ -52,14 +64,21 @@ class MongoDB:
         Raises:
             SystemExit: If the connection to the database fails.
         """
+        start = time()
         try:
-            start = time()
             await self.mongo.admin.command("ping")
-            logger.info(f"Database connection successful. ({time() - start:.2f}s)")
+        except Exception as e:
+            await self._use_local(e)
+            try:
+                await self.mongo.admin.command("ping")
+            except Exception as e2:
+                raise SystemExit(f"Database connection failed: {type(e2).__name__}") from e2
+        logger.info(f"Database connection successful. ({time() - start:.2f}s)")
+        try:
             await self.load_cache()
             await self.load_runtime_config()
         except Exception as e:
-            raise SystemExit(f"Database connection failed: {type(e).__name__}") from e
+            raise SystemExit(f"Database load failed: {type(e).__name__}") from e
 
     async def close(self) -> None:
         """Close the connection to the database."""

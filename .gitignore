@@ -28,3 +28,4 @@ Thumbs.db
 # Downloaded runtime tools (ffmpeg/deno)
 .tools/
 .venv/
+.mongo-data/
