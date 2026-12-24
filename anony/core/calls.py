@@ -87,10 +87,11 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             return await self.play_next(chat_id)
 
-        # Keep the first stable playback path completely raw. Audio filters
-        # are disabled here because a failing host ffmpeg filter can make the
-        # assistant join the VC and immediately leave before the first frame.
-        ffmpeg_parameters = f"-ss {seek_time}" if seek_time > 1 else None
+        ffmpeg_parameters = None
+        if config.AUDIO_PROFILE not in {"off", "none", "flat"} and config.AUDIO_FILTER:
+            ffmpeg_parameters = f"-af {config.AUDIO_FILTER}"
+        if seek_time > 1:
+            ffmpeg_parameters = f"-ss {seek_time} {ffmpeg_parameters or ''}".strip()
 
         stream = types.MediaStream(
             media_path=media.file_path,
@@ -105,11 +106,24 @@ class TgCall(PyTgCalls):
             ffmpeg_parameters=ffmpeg_parameters,
         )
         try:
-            await client.play(
-                chat_id=chat_id,
-                stream=stream,
-                config=types.GroupCallConfig(auto_start=False),
-            )
+            try:
+                await client.play(
+                    chat_id=chat_id,
+                    stream=stream,
+                    config=types.GroupCallConfig(auto_start=False),
+                )
+            except Exception:
+                if not ffmpeg_parameters or not config.AUDIO_FILTER:
+                    raise
+                # Never let an optional 9D filter prevent playback. Retry the
+                # same source raw so the assistant stays in the voice chat.
+                logger.warning("Audio filter failed for %s; retrying raw stream", media.id)
+                stream.ffmpeg_parameters = f"-ss {seek_time}" if seek_time > 1 else None
+                await client.play(
+                    chat_id=chat_id,
+                    stream=stream,
+                    config=types.GroupCallConfig(auto_start=False),
+                )
             if not seek_time:
                 media.time = 1
                 await db.add_call(chat_id)

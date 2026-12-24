@@ -39,10 +39,10 @@ class Config:
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
         self.DOWNLOAD_TIMEOUT = int(getenv("DOWNLOAD_TIMEOUT", 180))
         self.DOWNLOAD_RETRIES = max(1, int(getenv("DOWNLOAD_RETRIES", 3)))
-        self.AUDIO_PROFILE = getenv("AUDIO_PROFILE", "off").lower()
+        self.AUDIO_PROFILE = getenv("AUDIO_PROFILE", "ultra9d").lower()
         self.AUDIO_FILTER = getenv(
             "AUDIO_FILTER",
-            "",
+            "bass=g=4:f=80,extrastereo=m=1.12,alimiter=limit=0.95",
         )
 
         self.LANG_CODE = getenv("LANG_CODE", "en")
