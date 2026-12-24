@@ -183,14 +183,12 @@ class YouTube:
     async def download(self, video_id: str, video: bool = False) -> str | None:
         lock = self.download_locks.setdefault(video_id, asyncio.Lock())
         async with lock:
-            ext = "mp4" if video else "m4a"
+            # NTgCalls can pass Opus through directly from WebM/Ogg. AAC/M4A
+            # requires decode/resample/re-encode and is more likely to stutter.
+            ext = "mp4" if video else "webm"
             filename = Path(f"downloads/{video_id}.{ext}")
             if filename.is_file() and filename.stat().st_size > 0:
                 return str(filename)
-            if not video:
-                for cached in Path("downloads").glob(f"{video_id}.*"):
-                    if cached.is_file() and cached.stat().st_size > 0:
-                        return str(cached)
 
             for attempt in range(1, config.DOWNLOAD_RETRIES + 1):
                 try:
@@ -227,9 +225,12 @@ class YouTube:
                     else:
                         ydl_opts = {
                             **base_opts,
-                            # AAC/M4A is commonly a single progressive file,
-                            # so it starts faster and is less prone to stutter.
-                            "format": "bestaudio[ext=m4a]/bestaudio",
+                            # Opus in WebM is passed through by NTgCalls,
+                            # avoiding a real-time AAC decode/re-encode step.
+                            "format": (
+                                "bestaudio[ext=webm][acodec=opus]/"
+                                "bestaudio[acodec=opus]/bestaudio"
+                            ),
                         }
 
                     def _download():
@@ -240,12 +241,8 @@ class YouTube:
                         asyncio.to_thread(_download),
                         timeout=config.DOWNLOAD_TIMEOUT,
                     )
-                    candidates = [filename]
-                    if not video:
-                        candidates = list(Path("downloads").glob(f"{video_id}.*"))
-                    for candidate in candidates:
-                        if candidate.is_file() and candidate.stat().st_size > 0:
-                            return str(candidate)
+                    if filename.is_file() and filename.stat().st_size > 0:
+                        return str(filename)
                 except asyncio.TimeoutError:
                     logger.warning("Download timed out for %s (attempt %s)", video_id, attempt)
                 except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError) as exc:
