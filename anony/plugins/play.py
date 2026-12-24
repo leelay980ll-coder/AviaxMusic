@@ -130,11 +130,22 @@ async def play_hndlr(
             file.file_path = fname
         else:
             await sent.edit_text(m.lang["play_downloading"])
-            # Download a stable local audio file before joining the VC.
-            # Remote YouTube URLs are rejected by some ntgcalls transports.
-            file.file_path = await yt.download(file.id, video=video)
+            # Start from a local FIFO immediately; permanent caching continues
+            # in the background so the next play uses the finished file.
+            file.file_path = (
+                await yt.progressive(file.id)
+                if not video
+                else await yt.download(file.id, video=video)
+            )
+            if not file.file_path:
+                file.file_path = await yt.download(file.id, video=video)
 
-    if not file.file_path or not Path(file.file_path).is_file():
+    if not file.file_path:
+        return await sent.edit_text(
+            m.lang["error_no_file"].format(config.SUPPORT_CHAT)
+        )
+    source = Path(file.file_path)
+    if not source.is_file() and not source.is_fifo():
         return await sent.edit_text(
             m.lang["error_no_file"].format(config.SUPPORT_CHAT)
         )

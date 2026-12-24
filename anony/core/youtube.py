@@ -24,6 +24,7 @@ class YouTube:
         self.download_locks: dict[str, asyncio.Lock] = {}
         self.stream_locks: dict[str, asyncio.Lock] = {}
         self.stream_cache: dict[tuple[str, bool], tuple[float, str]] = {}
+        self.fifo_processes: dict[str, asyncio.subprocess.Process] = {}
         self.search_cache: dict[tuple[str, bool], tuple[float, Track]] = {}
         self.base = "https://www.youtube.com/watch?v="
         self.cookies = []
@@ -252,3 +253,47 @@ class YouTube:
                 if attempt < config.DOWNLOAD_RETRIES:
                     await asyncio.sleep(min(2 ** attempt, 8))
             return None
+
+    async def progressive(self, video_id: str) -> str | None:
+        """Start local FIFO playback while the permanent cache downloads."""
+        cached = Path(f"downloads/{video_id}.webm")
+        if cached.is_file() and cached.stat().st_size > 0:
+            return str(cached)
+
+        stream_url = await self.stream(video_id)
+        if not stream_url:
+            return None
+
+        fifo = Path("cache") / f"{video_id}.fifo"
+        try:
+            fifo.unlink(missing_ok=True)
+            os.mkfifo(fifo, 0o600)
+            process = await asyncio.create_subprocess_exec(
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin",
+                "-reconnect", "1", "-reconnect_streamed", "1",
+                "-reconnect_delay_max", "5", "-fflags", "+genpts",
+                "-i", stream_url, "-vn", "-ac", "2", "-ar", "48000",
+                "-c:a", "pcm_s16le", "-f", "wav", str(fifo),
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            self.fifo_processes[str(fifo)] = process
+            asyncio.create_task(self.download(video_id))
+            return str(fifo)
+        except Exception as exc:
+            logger.warning("Progressive FIFO failed for %s: %s", video_id, exc)
+            fifo.unlink(missing_ok=True)
+            return None
+
+    async def cleanup_progressive(self, path: str | None) -> None:
+        if not path or not path.endswith(".fifo"):
+            return
+        process = self.fifo_processes.pop(path, None)
+        if process and process.returncode is None:
+            process.terminate()
+            try:
+                await asyncio.wait_for(process.wait(), timeout=2)
+            except asyncio.TimeoutError:
+                process.kill()
+        Path(path).unlink(missing_ok=True)
