@@ -11,6 +11,7 @@ import asyncio
 from pyrogram import filters, types
 
 from anony import app, db, lang, stop
+from anony.helpers import buttons
 
 
 @app.on_message(filters.command(["logs"]) & app.sudoers)
@@ -31,7 +32,11 @@ async def _logs(_, m: types.Message):
 @lang.language()
 async def _logger(_, m: types.Message):
     if len(m.command) < 2:
-        return await m.reply_text(m.lang["logger_usage"].format(m.command[0]))
+        enabled = await db.get_logger()
+        return await m.reply_text(
+            f"<b>{app.name}</b>\n\n{m.lang['logger_status'].format('ON' if enabled else 'OFF')}",
+            reply_markup=buttons.logger_markup(m.lang, enabled),
+        )
     if m.command[1] not in ("on", "off"):
         return await m.reply_text(m.lang["logger_usage"].format(m.command[0]))
 

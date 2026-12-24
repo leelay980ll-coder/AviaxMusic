@@ -132,6 +132,16 @@ class Inline:
             ]
         )
 
+    def logger_markup(self, lang: dict, enabled: bool) -> types.InlineKeyboardMarkup:
+        return self.ikm(
+            [
+                [
+                    self.ikb(text=f"{'✅' if enabled else '▫️'} {lang['logger_on']}", callback_data="logger on"),
+                    self.ikb(text=f"{'▫️' if enabled else '✅'} {lang['logger_off']}", callback_data="logger off"),
+                ]
+            ]
+        )
+
     def start_key(
         self, lang: dict, private: bool = False
     ) -> types.InlineKeyboardMarkup:
@@ -152,8 +162,8 @@ class Inline:
             rows += [
                 [
                     self.ikb(
-                        text=lang["source"],
-                        url="https://github.com/AnonymousX1025/AnonXMusic",
+                        text=lang["creator"],
+                        url=f"tg://user?id={config.CREATOR_ID}",
                     )
                 ]
             ]

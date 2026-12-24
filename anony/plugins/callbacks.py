@@ -11,6 +11,18 @@ from anony import anon, app, db, lang, queue, tg, yt
 from anony.helpers import admin_check, buttons, can_manage_vc
 
 
+@app.on_callback_query(filters.regex(r"^logger (on|off)$") & app.sudoers)
+@lang.language()
+async def _logger_cb(_, query: types.CallbackQuery):
+    enabled = query.data.split()[1] == "on"
+    await db.set_logger(enabled)
+    await query.answer(query.lang["logger_on" if enabled else "logger_off"], show_alert=True)
+    await query.edit_message_text(
+        f"<b>{app.name}</b>\n\n{query.lang['logger_status'].format('ON' if enabled else 'OFF')}",
+        reply_markup=buttons.logger_markup(query.lang, enabled),
+    )
+
+
 @app.on_callback_query(filters.regex("cancel_dl") & ~app.bl_users)
 @lang.language()
 async def cancel_dl(_, query: types.CallbackQuery):

@@ -33,7 +33,7 @@ class Bot(pyrogram.Client):
         """
         await super().start()
         self.id = self.me.id
-        self.name = self.me.first_name
+        self.name = config.BOT_NAME or self.me.first_name
         self.username = self.me.username
         self.mention = self.me.mention
 

@@ -13,6 +13,8 @@ class Config:
 
         self.LOGGER_ID = int(getenv("LOGGER_ID", 0))
         self.OWNER_ID = int(getenv("OWNER_ID", 0))
+        self.CREATOR_ID = int(getenv("CREATOR_ID", self.OWNER_ID))
+        self.BOT_NAME = getenv("BOT_NAME", "˚₊𝐂ᴇʟᴇsᴛᴇ ✘ 𝐌ᴜsɪᴄ˚")
 
         self.DURATION_LIMIT = int(getenv("DURATION_LIMIT", 60)) * 60
         self.QUEUE_LIMIT = int(getenv("QUEUE_LIMIT", 20))
@@ -22,12 +24,13 @@ class Config:
         self.SESSION2 = getenv("SESSION2", None)
         self.SESSION3 = getenv("SESSION3", None)
 
-        self.SUPPORT_CHANNEL = getenv("SUPPORT_CHANNEL", "https://t.me/+79uFUNaQ4XJlMzE1")
+        self.UPDATE_CHANNEL = getenv("UPDATE_CHANNEL", "https://t.me/BotCreatorCloud")
+        self.SUPPORT_CHANNEL = getenv("SUPPORT_CHANNEL", self.UPDATE_CHANNEL)
         self.SUPPORT_CHAT = getenv("SUPPORT_CHAT", "https://t.me/+2MeJ2f3cntljZjVl")
 
         self.API_URL = getenv("API_URL", "https://pvtz.nexgenbots.xyz")
         self.VIDEO_API_URL = getenv("VIDEO_API_URL", "https://api.video.nexgenbots.xyz")
-        self.API_KEY = getenv("API_KEY", "30DxNexGenBotsdd53b2") # Get this value from https://console.nexgenbots.xyz
+        self.API_KEY = getenv("API_KEY", "") # Get this value from https://console.nexgenbots.xyz
 
         self.AUTO_LEAVE: bool = getenv("AUTO_LEAVE", "False").lower() == "true"
         self.AUTO_END: bool = getenv("AUTO_END", "False").lower() == "true"
