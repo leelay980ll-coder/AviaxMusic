@@ -3,7 +3,9 @@
 # This file is part of AnonXMusic
 
 
-from pyrogram import types
+import re
+
+from pyrogram import enums, types
 
 from anony import app, config, lang
 from anony.core.lang import lang_codes
@@ -12,7 +14,26 @@ from anony.core.lang import lang_codes
 class Inline:
     def __init__(self):
         self.ikm = types.InlineKeyboardMarkup
-        self.ikb = types.InlineKeyboardButton
+        self._button_type = types.InlineKeyboardButton
+        self.ikb = self._styled_button
+
+    def _styled_button(self, **kwargs):
+        """Build a button and translate DaxCloud markers: #p/#g/#r."""
+        text = kwargs.get("text", "")
+        match = re.match(r"^#([pgr])\s+(.*)$", text, flags=re.IGNORECASE | re.DOTALL)
+        if not match:
+            return self._button_type(**kwargs)
+
+        style_name = {"p": "PRIMARY", "g": "SUCCESS", "r": "DANGER"}[match.group(1).lower()]
+        kwargs["text"] = match.group(2)
+        button_style = getattr(enums, "ButtonStyle", None)
+        if button_style is None:
+            return self._button_type(**kwargs)
+        try:
+            return self._button_type(style=getattr(button_style, style_name), **kwargs)
+        except (TypeError, ValueError):
+            # Older Pyrogram/Kurigram builds do not expose Bot API 9.4 styles.
+            return self._button_type(**kwargs)
 
     def cancel_dl(self, text) -> types.InlineKeyboardMarkup:
         return self.ikm([[self.ikb(text=text, callback_data=f"cancel_dl")]])
@@ -136,8 +157,8 @@ class Inline:
         return self.ikm(
             [
                 [
-                    self.ikb(text=f"{'✅' if enabled else '▫️'} {lang['logger_on']}", callback_data="logger on"),
-                    self.ikb(text=f"{'▫️' if enabled else '✅'} {lang['logger_off']}", callback_data="logger off"),
+                    self.ikb(text=f"#g {lang['logger_on']}", callback_data="logger on"),
+                    self.ikb(text=f"#r {lang['logger_off']}", callback_data="logger off"),
                 ]
             ]
         )
@@ -148,27 +169,27 @@ class Inline:
         rows = [
             [
                 self.ikb(
-                    text=f"🔵 {lang['add_me']}",
+                    text=f"#p {lang['add_me']}",
                     url=f"https://t.me/{app.username}?startgroup=true",
                 )
             ],
-            [self.ikb(text=f"🟢 {lang['help']}", callback_data="help")],
+            [self.ikb(text=f"#g {lang['help']}", callback_data="help")],
             [
-                self.ikb(text=f"🔴 {lang['support']}", url=config.SUPPORT_CHAT),
-                self.ikb(text=f"🔵 {lang['channel']}", url=config.SUPPORT_CHANNEL),
+                self.ikb(text=f"#r {lang['support']}", url=config.SUPPORT_CHAT),
+                self.ikb(text=f"#p {lang['channel']}", url=config.SUPPORT_CHANNEL),
             ],
         ]
         rows += [
             [
                 self.ikb(
-                    text=f"🟢 {lang.get('creator', 'Creator')}",
+                    text=f"#g {lang.get('creator', 'Creator')}",
                     url=f"tg://user?id={config.CREATOR_ID}",
                 ),
-                self.ikb(text=f"🔴 {lang['language']}", callback_data="language"),
+                self.ikb(text=f"#r {lang['language']}", callback_data="language"),
             ]
         ]
         if admin:
-            rows.append([self.ikb(text="🖼 Change Image", callback_data="ui image")])
+            rows.append([self.ikb(text="#p 🖼 Change Image", callback_data="ui image")])
         return self.ikm(rows)
 
     def yt_key(self, link: str) -> types.InlineKeyboardMarkup:
