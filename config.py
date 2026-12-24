@@ -25,7 +25,7 @@ class Config:
         self.SESSION3 = getenv("SESSION3", None)
 
         self.UPDATE_CHANNEL = getenv("UPDATE_CHANNEL", "https://t.me/BotCreatorCloud")
-        self.SUPPORT_CHANNEL = getenv("SUPPORT_CHANNEL", self.UPDATE_CHANNEL)
+        self.SUPPORT_CHANNEL = self.UPDATE_CHANNEL
         self.SUPPORT_CHAT = getenv("SUPPORT_CHAT", "https://t.me/+2MeJ2f3cntljZjVl")
 
         self.API_URL = getenv("API_URL", "https://pvtz.nexgenbots.xyz")

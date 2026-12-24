@@ -158,17 +158,15 @@ class Inline:
                 self.ikb(text=lang["channel"], url=config.SUPPORT_CHANNEL),
             ],
         ]
-        if private:
-            rows += [
-                [
-                    self.ikb(
-                        text=lang["creator"],
-                        url=f"tg://user?id={config.CREATOR_ID}",
-                    )
-                ]
+        rows += [
+            [
+                self.ikb(
+                    text=lang.get("creator", "Creator"),
+                    url=f"tg://user?id={config.CREATOR_ID}",
+                ),
+                self.ikb(text=lang["language"], callback_data="language"),
             ]
-        else:
-            rows += [[self.ikb(text=lang["language"], callback_data="language")]]
+        ]
         return self.ikm(rows)
 
     def yt_key(self, link: str) -> types.InlineKeyboardMarkup:
