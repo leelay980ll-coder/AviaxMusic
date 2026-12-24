@@ -266,11 +266,7 @@ class Inline:
         rows += [
             [
                 self.ikb(
-                    text=(
-                        f"#g {lang.get('creator', 'Creator')}: @{creator_username}"
-                        if creator_username
-                        else f"#g {lang.get('creator', 'Creator')}"
-                    ),
+                    text=f"#g {lang.get('creator', 'Creator')}",
                     url=(
                         f"https://t.me/{creator_username}"
                         if creator_username
