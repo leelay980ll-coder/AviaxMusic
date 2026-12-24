@@ -1,8 +1,4 @@
-"""Global UI formatting for AviaxMusic, with native Kurigram Rich Message support.
-
-If the installed client/server does not accept Rich Messages, callers fall back to
-ordinary HTML messages while retaining the font, blockquotes and styled buttons.
-"""
+"""Global UI formatting for AviaxMusic's native Kurigram Rich Messages and buttons."""
 from __future__ import annotations
 
 import html
@@ -12,6 +8,7 @@ import pyrogram
 
 
 _LATIN_FONT = {**{65 + i: 0x1D5A0 + i for i in range(26)}, **{97 + i: 0x1D5BA + i for i in range(26)}}
+_BUTTON_PAD = "\u3164"
 _TAG = re.compile(r"(<[^>]+>)")
 _TAG_NAME = re.compile(r"</?\s*([a-zA-Z-]+)")
 _KEEP = re.compile(r"(https?://\S+|\bt\.me/\S+|@\w+|(?<!\S)/[A-Za-z0-9_]+|&#?\w+;)")
@@ -21,6 +18,12 @@ def _font_text(value: str) -> str:
     """Apply the requested Latin typeface without adding any letter spacing."""
     value = re.sub(r"[ \t]{2,}", " ", value)
     return "".join(part if i % 2 else part.translate(_LATIN_FONT) for i, part in enumerate(_KEEP.split(value)))
+
+
+def _button_label(value: str) -> str:
+    """Style and visually widen every button with invisible Hangul fillers."""
+    label = _font_text(value or "•")
+    return f"{_BUTTON_PAD}{label}{_BUTTON_PAD}"
 
 
 def font_html(value: str) -> str:
@@ -54,7 +57,7 @@ def _quote_body(value: str) -> str:
 
 
 def quote_html(value: str) -> str:
-    """Public formatter used by media captions and the standard-message fallback."""
+    """Compatibility helper that wraps non-empty HTML text in a blockquote."""
     return _quote_body(value)
 
 
@@ -88,7 +91,7 @@ def _button_markup(markup) -> str | None:
         buttons = []
         for button in row:
             data = {key: value for key, value in vars(button).items() if key != "_client" and value is not None}
-            text = html.escape(_font_text(data.get("text") or "•"), quote=False)
+            text = html.escape(_button_label(data.get("text") or "•"), quote=False)
             style = getattr(data.get("style"), "value", data.get("style")) or "primary"
             if style not in {"primary", "success", "danger", "link"}:
                 style = "primary"
@@ -130,7 +133,7 @@ def font_markup(markup):
         new_row = []
         for button in row:
             data = {key: value for key, value in vars(button).items() if key != "_client" and value is not None}
-            data["text"] = _font_text(data.get("text") or "")
+            data["text"] = _button_label(data.get("text") or "")
             new_row.append(pyrogram.types.InlineKeyboardButton(**data))
         rows.append(new_row)
     return pyrogram.types.InlineKeyboardMarkup(rows)
