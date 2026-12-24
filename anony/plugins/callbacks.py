@@ -11,7 +11,7 @@ from anony import anon, app, db, lang, queue, tg, yt
 from anony.helpers import admin_check, buttons, can_manage_vc
 
 
-@app.on_callback_query(filters.regex(r"^ui image(?: (PING_IMG|DEFAULT_THUMB|START_IMG))?$") & app.sudoers)
+@app.on_callback_query(filters.regex(r"^ui image(?: (PING_IMG|DEFAULT_THUMB|START_IMG|PLAY_IMG))?$") & app.sudoers)
 @lang.language()
 async def _ui_image(_, query: types.CallbackQuery):
     if query.message.chat.type != enums.ChatType.PRIVATE:

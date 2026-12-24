@@ -15,7 +15,7 @@ from pytgcalls import PyTgCalls, exceptions, types
 from pytgcalls.pytgcalls_session import PyTgCallsSession
 
 from anony import (app, config, db, lang, logger,
-                   queue, thumb, userbot, yt)
+                   queue, userbot, yt)
 from anony.helpers import Media, Track, buttons
 
 
@@ -70,9 +70,8 @@ class TgCall(PyTgCalls):
         if chat_id not in self._effect_initialized:
             self.no_9d.add(chat_id)
             self._effect_initialized.add(chat_id)
-        # Start the voice stream first. Generating a thumbnail can involve a
-        # network request and must not delay the first audible frame.
-        _thumb = config.DEFAULT_THUMB if config.THUMB_GEN and not isinstance(media, Track) else None
+        # Owner-uploaded image (file ID) or local path; no image generation.
+        _thumb = config.PLAY_IMG or config.DEFAULT_THUMB
 
         if not media.file_path:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
@@ -89,7 +88,8 @@ class TgCall(PyTgCalls):
             params = " ".join(before)
             # Skip the effect when the server is overloaded.
             busy = os.getloadavg()[0] > (os.cpu_count() or 1) * 0.9
-            if use_filter and config.AUDIO_FILTER and not busy and chat_id not in self.no_9d:
+            if (use_filter and config.NINE_D_ENABLED and config.AUDIO_FILTER
+                    and not busy and chat_id not in self.no_9d):
                 params = f"{params} -af {config.AUDIO_FILTER}".strip()
             return types.MediaStream(
                 media_path=path,
@@ -132,7 +132,7 @@ class TgCall(PyTgCalls):
                     if not media.file_path:
                         raise FileNotFoundError
                     await _play()
-                elif config.AUDIO_FILTER:
+                elif config.NINE_D_ENABLED and config.AUDIO_FILTER:
                     await _play(use_filter=False)
                 else:
                     raise
@@ -172,22 +172,6 @@ class TgCall(PyTgCalls):
                             reply_markup=keyboard,
                         )
                     media.message_id = sent.id
-                if config.THUMB_GEN and isinstance(media, Track):
-                    async def _upgrade_thumbnail():
-                        try:
-                            generated = await thumb.generate(media)
-                            if generated:
-                                await message.edit_media(
-                                media=InputMediaPhoto(
-                                    media=generated,
-                                    caption=app._format_ui_text(text),
-                                ),
-                                    reply_markup=keyboard,
-                                )
-                        except Exception as exc:
-                            logger.debug("Background thumbnail update failed: %s", exc)
-
-                    asyncio.create_task(_upgrade_thumbnail())
                 self._schedule_prefetch(chat_id)
         except FileNotFoundError:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))

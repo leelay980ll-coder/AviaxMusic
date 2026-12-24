@@ -119,7 +119,7 @@ async def owner_config(_, query: types.CallbackQuery):
         )
 
     key = parts[1].strip()
-    if key in {"DEFAULT_THUMB", "PING_IMG", "START_IMG"}:
+    if key in {"DEFAULT_THUMB", "PING_IMG", "START_IMG", "PLAY_IMG"}:
         db.set_panel_input(query.message.chat.id, query.from_user.id, f"image:{key}")
         await query.answer()
         return await _edit_panel(

@@ -220,7 +220,10 @@ class Inline:
                     self.ikb(text="#p 🖼 Ping Image", callback_data="ui image PING_IMG"),
                     self.ikb(text="#p 🖼 Start Image", callback_data="ui image START_IMG"),
                 ],
-                [self.ikb(text="#p 🖼 Default Thumb", callback_data="ui image DEFAULT_THUMB")],
+                [
+                    self.ikb(text="#g 🖼 Play Image", callback_data="ui image PLAY_IMG"),
+                    self.ikb(text="#p 🖼 Default Thumb", callback_data="ui image DEFAULT_THUMB"),
+                ],
                 [self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")],
             ]
         )
@@ -238,12 +241,12 @@ class Inline:
             ("PLAYLIST_LIMIT", "Playlist Limit"),
             ("AUTO_LEAVE", "Auto Leave"),
             ("AUTO_END", "Auto End"),
-            ("THUMB_GEN", "Thumbnail Generator"),
             ("VIDEO_PLAY", "Video Play"),
             ("LANG_CODE", "Language"),
             ("API_URL", "Audio API URL"),
             ("VIDEO_API_URL", "Video API URL"),
             ("COOKIES_URL", "Cookies URL"),
+            ("PLAY_IMG", "Play Image"),
             ("DEFAULT_THUMB", "Default Thumb"),
             ("PING_IMG", "Ping Image"),
             ("START_IMG", "Start Image Path"),

@@ -1,6 +1,6 @@
 from pyrogram import filters, types
 
-from anony import anon, app, db, lang, queue
+from anony import anon, app, config, db, lang, queue
 from anony.helpers import can_manage_vc
 
 
@@ -13,6 +13,9 @@ async def _nine_d(_, m: types.Message):
         return await m.reply_text("Usage: /9d on | /9d off")
 
     chat_id = m.chat.id
+    if arg == "on" and not config.NINE_D_ENABLED:
+        anon.no_9d.add(chat_id)
+        return await m.reply_text("9D is turned off for stability.")
     if arg == "on":
         anon.no_9d.discard(chat_id)
     else:

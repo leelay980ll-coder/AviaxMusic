@@ -302,7 +302,7 @@ class MongoDB:
         string_fields = {
             "BOT_NAME", "UPDATE_CHANNEL", "SUPPORT_CHANNEL", "SUPPORT_CHAT",
             "API_URL", "VIDEO_API_URL", "LANG_CODE", "DEFAULT_THUMB", "PING_IMG",
-            "START_IMG",
+            "START_IMG", "PLAY_IMG",
         }
         if key in integer_fields:
             value = int(value)
@@ -315,6 +315,9 @@ class MongoDB:
             config.DURATION_LIMIT = value * 60
         elif key in boolean_fields:
             value = str(value).lower() in {"1", "true", "yes", "on"}
+            if key == "THUMB_GEN":
+                # The generator was removed; never re-enable it from old saves.
+                value = False
         elif key == "COOKIES_URL":
             value = [url for url in str(value).split() if "batbin.me" in url]
         elif key in string_fields:

@@ -76,10 +76,7 @@ async def update_timer(length=10):
                 if remaining < 10:
                     remove = True
                 else:
-                    if config.THUMB_GEN:
-                        timer = f"{time.strftime('%M:%S', time.gmtime(played))} | {timer} | -{time.strftime('%M:%S', time.gmtime(remaining))}"
-                    else:
-                        timer = None
+                    timer = f"{time.strftime('%M:%S', time.gmtime(played))} | {timer} | -{time.strftime('%M:%S', time.gmtime(remaining))}"
                     remove = False
 
                 if not timer and not remove:

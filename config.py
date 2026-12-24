@@ -35,11 +35,13 @@ class Config:
         self.AUTO_LEAVE: bool = getenv("AUTO_LEAVE", "False").lower() == "true"
         self.AUTO_END: bool = getenv("AUTO_END", "False").lower() == "true"
 
-        self.THUMB_GEN: bool = getenv("THUMB_GEN", "True").lower() == "true"
+        # Thumbnail generator is removed; playback cards use an uploaded image.
+        self.THUMB_GEN: bool = False
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
         self.DOWNLOAD_TIMEOUT = int(getenv("DOWNLOAD_TIMEOUT", 180))
         self.DOWNLOAD_RETRIES = max(1, int(getenv("DOWNLOAD_RETRIES", 3)))
-        # Effects remain opt-in per chat; startup still defaults to 9D off.
+        # 9D/effects are disabled entirely to keep streaming stutter-free.
+        self.NINE_D_ENABLED: bool = getenv("NINE_D_ENABLED", "False").lower() == "true"
         self.AUDIO_PROFILE = getenv("AUDIO_PROFILE", "off").lower()
         self.AUDIO_FILTER = getenv(
             "AUDIO_FILTER",
@@ -53,6 +55,8 @@ class Config:
             if url and "batbin.me" in url
         ]
         self.DEFAULT_THUMB = getenv("DEFAULT_THUMB", "anony/assets/celeste.jpg")
+        # Image shown on every now-playing card; uploadable from the admin panel.
+        self.PLAY_IMG = getenv("PLAY_IMG", self.DEFAULT_THUMB)
         self.PING_IMG = getenv("PING_IMG", "anony/assets/celeste.jpg")
         self.START_IMG = getenv("START_IMG", "anony/assets/celeste.jpg")
 
