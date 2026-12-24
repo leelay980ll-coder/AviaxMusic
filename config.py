@@ -39,12 +39,12 @@ class Config:
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
         self.DOWNLOAD_TIMEOUT = int(getenv("DOWNLOAD_TIMEOUT", 180))
         self.DOWNLOAD_RETRIES = max(1, int(getenv("DOWNLOAD_RETRIES", 3)))
-        # 9D = slow left/right rotation plus light room echo. "off" disables it.
-        self.AUDIO_PROFILE = getenv("AUDIO_PROFILE", "9d").lower()
-        self.AUDIO_FILTER = getenv("AUDIO_FILTER", "") or (
-            "apulsator=hz=0.09:amount=0.8,aecho=0.8:0.85:40:0.2"
-            if self.AUDIO_PROFILE == "9d"
-            else ""
+        # Stability-first: every process restart starts with 9D disabled.
+        # /9d on can enable the configured filter for a chat explicitly.
+        self.AUDIO_PROFILE = getenv("AUDIO_PROFILE", "off").lower()
+        self.AUDIO_FILTER = getenv(
+            "AUDIO_FILTER",
+            "apulsator=hz=0.09:amount=0.8,aecho=0.8:0.85:40:0.2",
         )
 
         self.LANG_CODE = getenv("LANG_CODE", "en")

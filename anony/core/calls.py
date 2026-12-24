@@ -23,6 +23,7 @@ class TgCall(PyTgCalls):
     def __init__(self):
         self.clients = []
         self.no_9d: set[int] = set()
+        self._effect_initialized: set[int] = set()
         self.resolve_tasks: set[asyncio.Task] = set()
         self.prefetch_tasks: dict[int, asyncio.Task] = {}
 
@@ -70,6 +71,10 @@ class TgCall(PyTgCalls):
     ) -> None:
         client = await db.get_assistant(chat_id)
         _lang = await lang.get_lang(chat_id)
+        # 9D is opt-in and resets to off after every bot restart.
+        if chat_id not in self._effect_initialized:
+            self.no_9d.add(chat_id)
+            self._effect_initialized.add(chat_id)
         # Start the voice stream first. Generating a thumbnail can involve a
         # network request and must not delay the first audible frame.
         _thumb = config.DEFAULT_THUMB if config.THUMB_GEN and not isinstance(media, Track) else None
@@ -90,7 +95,7 @@ class TgCall(PyTgCalls):
             # Skip the effect when the server is overloaded.
             busy = os.getloadavg()[0] > (os.cpu_count() or 1) * 0.9
             if use_filter and config.AUDIO_FILTER and not busy and chat_id not in self.no_9d:
-                params = f"{params} --audio ---mid -af {config.AUDIO_FILTER}".strip()
+                params = f"{params} -af {config.AUDIO_FILTER}".strip()
             return types.MediaStream(
                 media_path=path,
                 audio_parameters=types.AudioQuality.HIGH,
