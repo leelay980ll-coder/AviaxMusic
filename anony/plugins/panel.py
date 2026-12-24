@@ -119,6 +119,17 @@ async def owner_config(_, query: types.CallbackQuery):
         )
 
     key = parts[1].strip()
+    if key in {"DEFAULT_THUMB", "PING_IMG", "START_IMG"}:
+        db.set_panel_input(query.message.chat.id, query.from_user.id, f"image:{key}")
+        await query.answer()
+        return await _edit_panel(
+            query,
+            f"<b>🖼 Edit {key}</b>\n\n"
+            "Send the new image as a Telegram photo in this private chat.\n"
+            "The photo file ID will be saved securely; no external link is needed.\n"
+            "Send /cancel to cancel this change.",
+            buttons.owner_config_markup(),
+        )
     db.set_panel_input(query.message.chat.id, query.from_user.id, f"config:{key}")
     await query.answer()
     return await _edit_panel(

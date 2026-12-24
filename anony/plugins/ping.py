@@ -33,10 +33,15 @@ async def _ping(_, m: types.Message):
 
     image = config.PING_IMG
     if image and not str(image).startswith(("http://", "https://")):
-        image_path = Path(str(image))
-        if not image_path.is_absolute():
-            image_path = Path(__file__).resolve().parents[2] / image_path
-        image = str(image_path) if image_path.is_file() else None
+        # Telegram photo file IDs are valid photo inputs and must not be
+        # mistaken for local filesystem paths.
+        image_text = str(image)
+        looks_like_path = "/" in image_text or "\\" in image_text or image_text.startswith((".", "~"))
+        if looks_like_path:
+            image_path = Path(image_text).expanduser()
+            if not image_path.is_absolute():
+                image_path = Path(__file__).resolve().parents[2] / image_path
+            image = str(image_path) if image_path.is_file() else None
 
     try:
         if image:

@@ -16,11 +16,11 @@ from anony.helpers import admin_check, buttons, can_manage_vc
 async def _ui_image(_, query: types.CallbackQuery):
     if query.message.chat.type != enums.ChatType.PRIVATE:
         return await query.answer("Open the bot in private chat to change the image.", show_alert=True)
-    db.image_waiting.add(query.from_user.id)
+    db.set_panel_input(query.message.chat.id, query.from_user.id, "image:START_IMG")
     await query.answer("Send a new photo now.", show_alert=True)
     await query.edit_message_caption(
         "<b>🖼 Change Start Image</b>\n\n"
-        "Please send the new image as a photo in this private chat.\n"
+        "Please send the new image as a Telegram photo in this private chat.\n"
         "Only Owner/Sudo can change it."
     )
 

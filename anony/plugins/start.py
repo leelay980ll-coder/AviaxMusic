@@ -95,13 +95,20 @@ async def _new_member(_, message: types.Message):
 
 
 @app.on_message(filters.photo & app.sudoers, group=18)
-async def _set_start_image(_, message: types.Message):
-    if message.from_user.id not in db.image_waiting:
+async def _set_image(_, message: types.Message):
+    pending = db.get_panel_input(message.chat.id, message.from_user.id)
+    if not pending or not pending.get("mode", "").startswith("image:"):
         return
 
-    db.image_waiting.discard(message.from_user.id)
-    await db.set_start_image(message.photo.file_id)
+    key = pending["mode"].split(":", 1)[1]
+    db.pop_panel_input(message.chat.id, message.from_user.id)
+    file_id = message.photo.file_id
+    if key == "START_IMG":
+        await db.set_start_image(file_id)
+    else:
+        await db.set_runtime_config(key, file_id)
     await message.reply_text(
-        "<b>✅ Start Image updated.</b>\n\n"
-        "Send /start again to preview the new Rich Message image."
+        f"<b>✅ {key} updated.</b>\n\n"
+        "Telegram photo file ID ကို သိမ်းပြီး runtime မှာ အသုံးပြုနေပါပြီ။"
+        + ("\nSend /start again to preview the new image." if key == "START_IMG" else "")
     )
