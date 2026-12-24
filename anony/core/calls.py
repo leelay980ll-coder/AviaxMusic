@@ -82,13 +82,10 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             return await self.play_next(chat_id)
 
-        ffmpeg_parameters = None
-        if config.AUDIO_PROFILE not in {"off", "none", "flat"} and config.AUDIO_FILTER:
-            # Keep the effect deliberately light: bass lift, stereo widening,
-            # and a limiter improve the sound without starving the VC stream.
-            ffmpeg_parameters = f"-af {config.AUDIO_FILTER}"
-        if seek_time > 1:
-            ffmpeg_parameters = f"-ss {seek_time} {ffmpeg_parameters or ''}".strip()
+        # Keep the first stable playback path completely raw. Audio filters
+        # are disabled here because a failing host ffmpeg filter can make the
+        # assistant join the VC and immediately leave before the first frame.
+        ffmpeg_parameters = f"-ss {seek_time}" if seek_time > 1 else None
 
         stream = types.MediaStream(
             media_path=media.file_path,
@@ -103,39 +100,11 @@ class TgCall(PyTgCalls):
             ffmpeg_parameters=ffmpeg_parameters,
         )
         try:
-            try:
-                await client.play(
-                    chat_id=chat_id,
-                    stream=stream,
-                    config=types.GroupCallConfig(auto_start=False),
-                )
-            except exceptions.NoAudioSourceFound:
-                if not ffmpeg_parameters:
-                    raise
-                # A host ffmpeg build may not support the optional audio
-                # filters. Retry the same file untouched before failing.
-                logger.warning(
-                    "Audio filter failed in chat %s; retrying raw audio stream",
-                    chat_id,
-                )
-                raw_parameters = f"-ss {seek_time}" if seek_time > 1 else None
-                stream = types.MediaStream(
-                    media_path=media.file_path,
-                    audio_parameters=types.AudioQuality.HIGH,
-                    video_parameters=types.VideoQuality.HD_720p,
-                    audio_flags=types.MediaStream.Flags.REQUIRED,
-                    video_flags=(
-                        types.MediaStream.Flags.AUTO_DETECT
-                        if media.video
-                        else types.MediaStream.Flags.IGNORE
-                    ),
-                    ffmpeg_parameters=raw_parameters,
-                )
-                await client.play(
-                    chat_id=chat_id,
-                    stream=stream,
-                    config=types.GroupCallConfig(auto_start=False),
-                )
+            await client.play(
+                chat_id=chat_id,
+                stream=stream,
+                config=types.GroupCallConfig(auto_start=False),
+            )
             if not seek_time:
                 media.time = 1
                 await db.add_call(chat_id)
