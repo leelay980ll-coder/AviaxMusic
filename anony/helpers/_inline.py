@@ -75,7 +75,8 @@ class Inline:
                 [
                     self.ikb(text=_lang["back"], callback_data="help back"),
                     self.ikb(text=_lang["close"], callback_data="help close"),
-                ]
+                ],
+                [self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")],
             ]
         else:
             cbs = ["admins", "auth", "blist", "lang", "ping", "play", "queue", "stats", "sudo"]
@@ -98,6 +99,7 @@ class Inline:
             for code, name in langs.items()
         ]
         rows = [buttons[i : i + 2] for i in range(0, len(buttons), 2)]
+        rows.append([self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")])
         return self.ikm(rows)
 
     def ping_markup(self, text: str) -> types.InlineKeyboardMarkup:
@@ -150,6 +152,7 @@ class Inline:
                     ),
                     self.ikb(text=lang_codes[language], callback_data="language"),
                 ],
+                [self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")],
             ]
         )
 
@@ -160,6 +163,49 @@ class Inline:
                     self.ikb(text=f"#g {lang['logger_on']}", callback_data="logger on"),
                     self.ikb(text=f"#r {lang['logger_off']}", callback_data="logger off"),
                 ]
+            ]
+        )
+
+    def home_markup(self, admin: bool = False) -> types.InlineKeyboardMarkup:
+        rows = [
+            [
+                self.ikb(text="#g 🎵 Music", callback_data="panel play"),
+                self.ikb(text="#p ⚙ Settings", callback_data="panel settings"),
+            ],
+            [self.ikb(text="#p ℹ Help", callback_data="help")],
+        ]
+        if admin:
+            rows.append([self.ikb(text="#r 🛠 Admin Panel", callback_data="panel admin")])
+        return self.ikm(rows)
+
+    def play_panel(self) -> types.InlineKeyboardMarkup:
+        return self.ikm(
+            [
+                [
+                    self.ikb(text="#g ▶ Play Audio", callback_data="panel audio"),
+                    self.ikb(text="#p 🎬 Play Video", callback_data="panel video"),
+                ],
+                [
+                    self.ikb(text="#p ⏸ Pause", callback_data="panel pause"),
+                    self.ikb(text="#g ▶ Resume", callback_data="panel resume"),
+                ],
+                [
+                    self.ikb(text="#p ⏭ Skip", callback_data="panel skip"),
+                    self.ikb(text="#r ⏹ Stop", callback_data="panel stop"),
+                ],
+                [self.ikb(text="#p 📃 Queue", callback_data="panel queue")],
+                [self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")],
+            ]
+        )
+
+    def admin_markup(self) -> types.InlineKeyboardMarkup:
+        return self.ikm(
+            [
+                [
+                    self.ikb(text="#g 🖼 Change Image", callback_data="ui image"),
+                    self.ikb(text="#p 📝 Logger", callback_data="panel logger"),
+                ],
+                [self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")],
             ]
         )
 
@@ -190,6 +236,9 @@ class Inline:
         ]
         if admin:
             rows.append([self.ikb(text="#p 🖼 Change Image", callback_data="ui image")])
+            rows.append([self.ikb(text="#r 🎛 Main Menu", callback_data="panel home")])
+        else:
+            rows.append([self.ikb(text="#p 🎛 Main Menu", callback_data="panel home")])
         return self.ikm(rows)
 
     def yt_key(self, link: str) -> types.InlineKeyboardMarkup:

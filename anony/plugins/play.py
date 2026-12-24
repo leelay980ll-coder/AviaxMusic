@@ -40,6 +40,7 @@ async def play_hndlr(
     mention = m.from_user.mention
     media = tg.get_media(m.reply_to_message) if m.reply_to_message else None
     tracks = []
+    panel_input = db.pop_panel_input(m.chat.id, m.from_user.id)
 
     if media:
         setattr(sent, "lang", m.lang)
@@ -69,7 +70,15 @@ async def play_hndlr(
                 m.lang["play_not_found"].format(config.SUPPORT_CHAT)
             )
 
-    elif len(m.command) >= 2:
+    elif panel_input and panel_input["query"]:
+        query = panel_input["query"]
+        file = await yt.search(query, sent.id, video=video)
+        if not file:
+            return await sent.edit_text(
+                m.lang["play_not_found"].format(config.SUPPORT_CHAT)
+            )
+
+    elif m.command and len(m.command) >= 2:
         query = " ".join(m.command[1:])
         file = await yt.search(query, sent.id, video=video)
         if not file:

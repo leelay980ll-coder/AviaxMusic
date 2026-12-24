@@ -21,18 +21,22 @@ def checkUB(play):
             await m.reply_text(m.lang["play_chat_invalid"])
             return await app.leave_chat(chat_id)
 
+        panel_input = db.get_panel_input(chat_id, m.from_user.id)
         if not m.reply_to_message and (
-            len(m.command) < 2 or (len(m.command) == 2 and m.command[1] == "-f")
+            not panel_input
+            and (not m.command or len(m.command) < 2 or (len(m.command) == 2 and m.command[1] == "-f"))
         ):
             return await m.reply_text(m.lang["play_usage"])
 
         if len(queue.get_queue(chat_id)) >= config.QUEUE_LIMIT:
             return await m.reply_text(m.lang["play_queue_full"].format(config.QUEUE_LIMIT))
 
-        force = m.command[0].endswith("force") or (
+        force = bool(m.command) and (m.command[0].endswith("force") or (
             len(m.command) > 1 and "-f" in m.command[1]
+        ))
+        video = bool(panel_input and panel_input.get("mode") == "video") or (
+            bool(m.command) and m.command[0][0] == "v" and config.VIDEO_PLAY
         )
-        video = m.command[0][0] == "v" and config.VIDEO_PLAY
         url = utils.get_url(m)
         if url and yt.invalid(url):
             return await m.reply_text(m.lang["play_not_found"].format(config.SUPPORT_CHAT))

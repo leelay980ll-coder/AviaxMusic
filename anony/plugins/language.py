@@ -9,6 +9,12 @@ from anony import app, db, lang
 from anony.helpers import admin_check, buttons
 
 
+async def _edit_language(query: types.CallbackQuery, text: str, reply_markup=None):
+    if query.message.photo:
+        return await query.edit_message_caption(caption=text, reply_markup=reply_markup)
+    return await query.edit_message_text(text=text, reply_markup=reply_markup)
+
+
 @app.on_message(filters.command(["lang", "language"]) & ~app.bl_users)
 @lang.language()
 async def _lang(_, m: types.Message):
@@ -25,9 +31,7 @@ async def _lang_cb(_, query: types.CallbackQuery):
     if data[0] == "language":
         current = await db.get_lang(query.message.chat.id)
         keyboard = buttons.lang_markup(current)
-        return await query.edit_message_text(
-            query.lang["lang_choose"], reply_markup=keyboard
-        )
+        return await _edit_language(query, query.lang["lang_choose"], keyboard)
 
     _lang = data[1]
     current = await db.get_lang(query.message.chat.id)
@@ -38,4 +42,4 @@ async def _lang_cb(_, query: types.CallbackQuery):
 
     await query.answer(query.lang["lang_change"].format(_lang), show_alert=True)
     await db.set_lang(query.message.chat.id, _lang)
-    await query.edit_message_text(query.lang["lang_changed"].format(_lang))
+    await _edit_language(query, query.lang["lang_changed"].format(_lang))

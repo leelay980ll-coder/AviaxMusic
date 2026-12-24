@@ -29,6 +29,7 @@ class MongoDB:
         self.cache = self.db.cache
         self.logger = False
         self.image_waiting = set()
+        self.panel_inputs = {}
 
         self.assistant = {}
         self.assistantdb = self.db.assistant
@@ -260,6 +261,16 @@ class MongoDB:
             {"$set": {"start_image": file_id}},
             upsert=True,
         )
+
+    # PANEL INPUT METHODS
+    def set_panel_input(self, chat_id: int, user_id: int, mode: str, query: str = None) -> None:
+        self.panel_inputs[(chat_id, user_id)] = {"mode": mode, "query": query}
+
+    def get_panel_input(self, chat_id: int, user_id: int):
+        return self.panel_inputs.get((chat_id, user_id))
+
+    def pop_panel_input(self, chat_id: int, user_id: int):
+        return self.panel_inputs.pop((chat_id, user_id), None)
 
     # PLAY MODE METHODS
     async def get_play_mode(self, chat_id: int) -> bool:
