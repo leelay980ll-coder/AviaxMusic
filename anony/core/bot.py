@@ -24,6 +24,48 @@ class Bot(pyrogram.Client):
         self.bl_users = pyrogram.filters.user()
         self.sudoers = pyrogram.filters.user(self.owner)
 
+    @staticmethod
+    def _format_ui_text(text):
+        if not text or "<blockquote" in text:
+            return text
+        return f"<blockquote expandable>{text}</blockquote>"
+
+    async def send_message(self, chat_id, text, *args, **kwargs):
+        sent = await super().send_message(
+            chat_id, self._format_ui_text(text), *args, **kwargs
+        )
+        try:
+            from anony import db
+            if await db.get_cmd_delete(chat_id):
+                await db.remember_bot_message(chat_id, sent.id)
+        except Exception:
+            pass
+        return sent
+
+    async def send_photo(self, chat_id, photo, *args, **kwargs):
+        if args and isinstance(args[0], str):
+            args = (self._format_ui_text(args[0]), *args[1:])
+        if kwargs.get("caption"):
+            kwargs["caption"] = self._format_ui_text(kwargs["caption"])
+        sent = await super().send_photo(chat_id, photo, *args, **kwargs)
+        try:
+            from anony import db
+            if await db.get_cmd_delete(chat_id):
+                await db.remember_bot_message(chat_id, sent.id)
+        except Exception:
+            pass
+        return sent
+
+    async def edit_message_text(self, chat_id, message_id, text, *args, **kwargs):
+        return await super().edit_message_text(
+            chat_id, message_id, self._format_ui_text(text), *args, **kwargs
+        )
+
+    async def edit_message_caption(self, chat_id, message_id, caption, *args, **kwargs):
+        return await super().edit_message_caption(
+            chat_id, message_id, self._format_ui_text(caption), *args, **kwargs
+        )
+
     async def boot(self):
         """
         Starts the bot and performs initial setup.

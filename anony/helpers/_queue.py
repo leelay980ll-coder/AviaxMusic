@@ -61,6 +61,17 @@ class Queue:
         """Return the full queue including the currently playing item."""
         return list(self.queues[chat_id])
 
+    def remove(self, chat_id: int, item_id: str) -> tuple[int, MediaItem | None]:
+        """Remove a queued (not currently playing) item by ID."""
+        pos, item = self.check_item(chat_id, item_id)
+        if pos <= 0 or item is None:
+            return pos, None
+        items = list(self.queues[chat_id])
+        removed = items.pop(pos)
+        self.queues[chat_id].clear()
+        self.queues[chat_id].extend(items)
+        return pos, removed
+
     def remove_current(self, chat_id: int) -> None:
         """Remove the currently playing item only (if exists)."""
         if self.queues[chat_id]:

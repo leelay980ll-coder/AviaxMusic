@@ -11,18 +11,42 @@ from anony import anon, app, db, lang, queue, tg, yt
 from anony.helpers import admin_check, buttons, can_manage_vc
 
 
-@app.on_callback_query(filters.regex(r"^ui image$") & app.sudoers)
+@app.on_callback_query(filters.regex(r"^ui image(?: (PING_IMG|DEFAULT_THUMB|START_IMG))?$") & app.sudoers)
 @lang.language()
 async def _ui_image(_, query: types.CallbackQuery):
     if query.message.chat.type != enums.ChatType.PRIVATE:
         return await query.answer("Open the bot in private chat to change the image.", show_alert=True)
-    db.set_panel_input(query.message.chat.id, query.from_user.id, "image:START_IMG")
+    target = query.data.split()[-1] if len(query.data.split()) == 3 else "START_IMG"
+    db.set_panel_input(query.message.chat.id, query.from_user.id, f"image:{target}")
     await query.answer("Send a new photo now.", show_alert=True)
-    await query.edit_message_caption(
-        "<b>🖼 Change Start Image</b>\n\n"
+    text = (
+        f"<b>🖼 Change {target}</b>\n\n"
         "Please send the new image as a Telegram photo in this private chat.\n"
         "Only Owner/Sudo can change it."
     )
+    try:
+        await query.edit_message_caption(text)
+    except Exception:
+        await query.edit_message_text(text)
+
+
+@app.on_callback_query(filters.regex(r"^queue delete (-?\d+) (.+)$") & ~app.bl_users)
+@lang.language()
+@can_manage_vc
+async def _queue_delete(_, query: types.CallbackQuery):
+    _, _, chat_id, item_id = query.data.split(maxsplit=3)
+    chat_id = int(chat_id)
+    pos, removed = queue.remove(chat_id, item_id)
+    if removed is None:
+        return await query.answer(
+            query.lang.get("play_expired", "This queued item cannot be deleted."),
+            show_alert=True,
+        )
+    await query.answer("Deleted from queue.")
+    try:
+        await query.message.delete()
+    except Exception:
+        await query.edit_message_reply_markup(reply_markup=None)
 
 
 @app.on_callback_query(filters.regex(r"^logger (on|off)$") & app.sudoers)

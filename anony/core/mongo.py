@@ -25,6 +25,7 @@ class MongoDB:
         self.admin_play = []
         self.blacklisted = []
         self.cmd_delete = []
+        self.bot_messages = {}
         self.loop = {}
         self.notified = []
         self.logger = False
@@ -220,22 +221,34 @@ class MongoDB:
 
     # COMMAND DELETE
     async def get_cmd_delete(self, chat_id: int) -> bool:
-        if chat_id not in self.cmd_delete:
-            doc = await self.chatsdb.find_one({"_id": chat_id})
-            if doc and doc.get("cmd_delete"):
-                self.cmd_delete.append(chat_id)
-        return chat_id in self.cmd_delete
+        doc = await self.chatsdb.find_one({"_id": chat_id}, {"cmd_delete": 1})
+        if doc is None:
+            return True
+        enabled = bool(doc.get("cmd_delete", False))
+        if enabled and chat_id not in self.cmd_delete:
+            self.cmd_delete.append(chat_id)
+        return enabled
 
     async def set_cmd_delete(self, chat_id: int, delete: bool = False) -> None:
         if delete:
-            self.cmd_delete.append(chat_id)
+            if chat_id not in self.cmd_delete:
+                self.cmd_delete.append(chat_id)
         else:
-            self.cmd_delete.remove(chat_id)
+            if chat_id in self.cmd_delete:
+                self.cmd_delete.remove(chat_id)
         await self.chatsdb.update_one(
             {"_id": chat_id},
             {"$set": {"cmd_delete": delete}},
             upsert=True,
         )
+
+    async def remember_bot_message(self, chat_id: int, message_id: int) -> None:
+        ids = self.bot_messages.setdefault(chat_id, [])
+        ids.append(message_id)
+        del ids[:-40]
+
+    async def clear_bot_messages(self, chat_id: int) -> list[int]:
+        return self.bot_messages.pop(chat_id, [])
 
     # LANGUAGE METHODS
     async def set_lang(self, chat_id: int, lang_code: str):

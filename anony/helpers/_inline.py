@@ -21,12 +21,17 @@ class Inline:
         """Build a button and translate DaxCloud markers: #p/#g/#r."""
         text = kwargs.get("text", "")
         match = re.match(r"^#([pgr])\s+(.*)$", text, flags=re.IGNORECASE | re.DOTALL)
+        button_style = getattr(enums, "ButtonStyle", None)
         if not match:
-            return self._button_type(**kwargs)
+            if button_style is None or "style" in kwargs:
+                return self._button_type(**kwargs)
+            try:
+                return self._button_type(style=getattr(button_style, "PRIMARY"), **kwargs)
+            except (TypeError, ValueError, AttributeError):
+                return self._button_type(**kwargs)
 
         style_name = {"p": "PRIMARY", "g": "SUCCESS", "r": "DANGER"}[match.group(1).lower()]
         kwargs["text"] = match.group(2)
-        button_style = getattr(enums, "ButtonStyle", None)
         if button_style is None:
             return self._button_type(**kwargs)
         try:
@@ -58,11 +63,11 @@ class Inline:
         if not remove:
             keyboard.append(
                 [
-                    self.ikb(text="▷", callback_data=f"controls resume {chat_id}"),
-                    self.ikb(text="II", callback_data=f"controls pause {chat_id}"),
-                    self.ikb(text="⥁", callback_data=f"controls replay {chat_id}"),
-                    self.ikb(text="‣‣I", callback_data=f"controls skip {chat_id}"),
-                    self.ikb(text="▢", callback_data=f"controls stop {chat_id}"),
+                    self.ikb(text="#g ▷", callback_data=f"controls resume {chat_id}"),
+                    self.ikb(text="#p II", callback_data=f"controls pause {chat_id}"),
+                    self.ikb(text="#p ⥁", callback_data=f"controls replay {chat_id}"),
+                    self.ikb(text="#p ‣‣I", callback_data=f"controls skip {chat_id}"),
+                    self.ikb(text="#r ▢", callback_data=f"controls stop {chat_id}"),
                 ]
             )
         return self.ikm(keyboard)
@@ -112,8 +117,13 @@ class Inline:
             [
                 [
                     self.ikb(
-                        text=_text, callback_data=f"controls force {chat_id} {item_id}"
-                    )
+                        text="#p ➕ Add Me",
+                        url=f"https://t.me/{app.username}?startgroup=true",
+                    ),
+                    self.ikb(
+                        text="#r 🗑 Delete",
+                        callback_data=f"queue delete {chat_id} {item_id}",
+                    ),
                 ]
             ]
         )
@@ -123,7 +133,7 @@ class Inline:
     ) -> types.InlineKeyboardMarkup:
         _action = "pause" if playing else "resume"
         return self.ikm(
-            [[self.ikb(text=_text, callback_data=f"controls {_action} {chat_id} q")]]
+            [[self.ikb(text=f"#p {_text}", callback_data=f"controls {_action} {chat_id} q")]]
         )
 
     def settings_markup(
@@ -206,6 +216,11 @@ class Inline:
                     self.ikb(text="#p 📝 Logger", callback_data="panel logger"),
                 ],
                 [self.ikb(text="#p ⚙ Owner Settings", callback_data="owner_config")],
+                [
+                    self.ikb(text="#p 🖼 Ping Image", callback_data="ui image PING_IMG"),
+                    self.ikb(text="#p 🖼 Start Image", callback_data="ui image START_IMG"),
+                ],
+                [self.ikb(text="#p 🖼 Default Thumb", callback_data="ui image DEFAULT_THUMB")],
                 [self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")],
             ]
         )
@@ -277,7 +292,7 @@ class Inline:
             ]
         ]
         if admin:
-            rows.append([self.ikb(text="#p 🖼 Change Image", callback_data="ui image")])
+            rows.append([self.ikb(text="#p 🖼 Change Start Image", callback_data="ui image START_IMG")])
             rows.append([self.ikb(text="#r 🎛 Main Menu", callback_data="panel home")])
         else:
             rows.append([self.ikb(text="#p 🎛 Main Menu", callback_data="panel home")])

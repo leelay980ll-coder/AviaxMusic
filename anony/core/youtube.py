@@ -8,6 +8,7 @@ import re
 import yt_dlp
 import random
 import asyncio
+import time
 import aiohttp
 from pathlib import Path
 
@@ -21,6 +22,7 @@ class YouTube:
     def __init__(self):
         self.api = None
         self.download_locks: dict[str, asyncio.Lock] = {}
+        self.search_cache: dict[tuple[str, bool], tuple[float, Track]] = {}
         self.base = "https://www.youtube.com/watch?v="
         self.cookies = []
         self.checked = False
@@ -75,6 +77,11 @@ class YouTube:
         return bool(re.match(self.iregex, url))
 
     async def search(self, query: str, m_id: int, video: bool = False) -> Track | None:
+        cache_key = (query.strip().lower(), video)
+        cached = self.search_cache.get(cache_key)
+        if cached and time.monotonic() - cached[0] < 300:
+            from dataclasses import replace
+            return replace(cached[1], message_id=m_id)
         try:
             _search = VideosSearch(query, limit=1, with_live=False)
             results = await _search.next()
@@ -82,7 +89,7 @@ class YouTube:
             return None
         if results and results["result"]:
             data = results["result"][0]
-            return Track(
+            track = Track(
                 id=data.get("id"),
                 channel_name=data.get("channel", {}).get("name"),
                 duration=data.get("duration"),
@@ -94,6 +101,11 @@ class YouTube:
                 view_count=data.get("viewCount", {}).get("short"),
                 video=video,
             )
+            self.search_cache[cache_key] = (time.monotonic(), track)
+            if len(self.search_cache) > 256:
+                oldest = min(self.search_cache, key=lambda key: self.search_cache[key][0])
+                self.search_cache.pop(oldest, None)
+            return track
         return None
 
     async def playlist(self, limit: int, user: str, url: str, video: bool) -> list[Track | None]:

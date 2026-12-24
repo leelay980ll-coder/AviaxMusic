@@ -74,11 +74,9 @@ class TgCall(PyTgCalls):
     ) -> None:
         client = await db.get_assistant(chat_id)
         _lang = await lang.get_lang(chat_id)
-        _thumb = (
-            await thumb.generate(media)
-            if isinstance(media, Track)
-            else config.DEFAULT_THUMB
-        ) if config.THUMB_GEN else None
+        # Start the voice stream first. Generating a thumbnail can involve a
+        # network request and must not delay the first audible frame.
+        _thumb = config.DEFAULT_THUMB if config.THUMB_GEN and not isinstance(media, Track) else None
 
         if not media.file_path:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
@@ -138,6 +136,19 @@ class TgCall(PyTgCalls):
                             reply_markup=keyboard,
                         )
                     media.message_id = sent.id
+                if config.THUMB_GEN and isinstance(media, Track):
+                    async def _upgrade_thumbnail():
+                        try:
+                            generated = await thumb.generate(media)
+                            if generated:
+                                await message.edit_media(
+                                    media=InputMediaPhoto(media=generated, caption=text),
+                                    reply_markup=keyboard,
+                                )
+                        except Exception as exc:
+                            logger.debug("Background thumbnail update failed: %s", exc)
+
+                    asyncio.create_task(_upgrade_thumbnail())
                 self._schedule_prefetch(chat_id)
         except FileNotFoundError:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
