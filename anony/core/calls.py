@@ -103,11 +103,39 @@ class TgCall(PyTgCalls):
             ffmpeg_parameters=ffmpeg_parameters,
         )
         try:
-            await client.play(
-                chat_id=chat_id,
-                stream=stream,
-                config=types.GroupCallConfig(auto_start=False),
-            )
+            try:
+                await client.play(
+                    chat_id=chat_id,
+                    stream=stream,
+                    config=types.GroupCallConfig(auto_start=False),
+                )
+            except exceptions.NoAudioSourceFound:
+                if not ffmpeg_parameters:
+                    raise
+                # A host ffmpeg build may not support the optional audio
+                # filters. Retry the same file untouched before failing.
+                logger.warning(
+                    "Audio filter failed in chat %s; retrying raw audio stream",
+                    chat_id,
+                )
+                raw_parameters = f"-ss {seek_time}" if seek_time > 1 else None
+                stream = types.MediaStream(
+                    media_path=media.file_path,
+                    audio_parameters=types.AudioQuality.HIGH,
+                    video_parameters=types.VideoQuality.HD_720p,
+                    audio_flags=types.MediaStream.Flags.REQUIRED,
+                    video_flags=(
+                        types.MediaStream.Flags.AUTO_DETECT
+                        if media.video
+                        else types.MediaStream.Flags.IGNORE
+                    ),
+                    ffmpeg_parameters=raw_parameters,
+                )
+                await client.play(
+                    chat_id=chat_id,
+                    stream=stream,
+                    config=types.GroupCallConfig(auto_start=False),
+                )
             if not seek_time:
                 media.time = 1
                 await db.add_call(chat_id)
