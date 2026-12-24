@@ -205,9 +205,43 @@ class Inline:
                     self.ikb(text="#g 🖼 Change Image", callback_data="ui image"),
                     self.ikb(text="#p 📝 Logger", callback_data="panel logger"),
                 ],
+                [self.ikb(text="#p ⚙ Owner Settings", callback_data="owner_config")],
                 [self.ikb(text="#p 🏠 Main Menu", callback_data="panel home")],
             ]
         )
+
+    def owner_config_markup(self) -> types.InlineKeyboardMarkup:
+        fields = [
+            ("BOT_NAME", "Bot Name"),
+            ("CREATOR_ID", "Creator ID"),
+            ("LOGGER_ID", "Logger ID"),
+            ("UPDATE_CHANNEL", "Update Channel"),
+            ("SUPPORT_CHANNEL", "Support Channel"),
+            ("SUPPORT_CHAT", "Support Chat"),
+            ("DURATION_LIMIT", "Duration Limit"),
+            ("QUEUE_LIMIT", "Queue Limit"),
+            ("PLAYLIST_LIMIT", "Playlist Limit"),
+            ("AUTO_LEAVE", "Auto Leave"),
+            ("AUTO_END", "Auto End"),
+            ("THUMB_GEN", "Thumbnail Generator"),
+            ("VIDEO_PLAY", "Video Play"),
+            ("LANG_CODE", "Language"),
+            ("API_URL", "Audio API URL"),
+            ("VIDEO_API_URL", "Video API URL"),
+            ("COOKIES_URL", "Cookies URL"),
+            ("DEFAULT_THUMB", "Default Thumb"),
+            ("PING_IMG", "Ping Image"),
+            ("START_IMG", "Start Image Path"),
+        ]
+        rows = [
+            [
+                self.ikb(text=f"#p {label}", callback_data=f"owner_config {key}")
+                for key, label in fields[i : i + 2]
+            ]
+            for i in range(0, len(fields), 2)
+        ]
+        rows.append([self.ikb(text="#p ↩ Admin Panel", callback_data="panel admin")])
+        return self.ikm(rows)
 
     def start_key(
         self, lang: dict, private: bool = False, admin: bool = False

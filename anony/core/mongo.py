@@ -57,6 +57,7 @@ class MongoDB:
             await self.mongo.admin.command("ping")
             logger.info(f"Database connection successful. ({time() - start:.2f}s)")
             await self.load_cache()
+            await self.load_runtime_config()
         except Exception as e:
             raise SystemExit(f"Database connection failed: {type(e).__name__}") from e
 
@@ -251,6 +252,66 @@ class MongoDB:
         )
 
     # UI METHODS
+    async def load_runtime_config(self) -> None:
+        """Apply owner-managed, non-secret settings saved in MongoDB."""
+        doc = await self.cache.find_one({"_id": "runtime_config"}) or {}
+        for key, value in doc.items():
+            if key == "_id" or value is None:
+                continue
+            try:
+                self._apply_runtime_value(key, value)
+            except (TypeError, ValueError):
+                logger.warning("Ignoring invalid runtime setting: %s", key)
+
+    def _apply_runtime_value(self, key: str, value):
+        """Validate and apply one non-secret runtime setting."""
+        integer_fields = {"LOGGER_ID", "CREATOR_ID", "QUEUE_LIMIT", "PLAYLIST_LIMIT"}
+        boolean_fields = {"AUTO_LEAVE", "AUTO_END", "THUMB_GEN", "VIDEO_PLAY"}
+        string_fields = {
+            "BOT_NAME", "UPDATE_CHANNEL", "SUPPORT_CHANNEL", "SUPPORT_CHAT",
+            "API_URL", "VIDEO_API_URL", "LANG_CODE", "DEFAULT_THUMB", "PING_IMG",
+            "START_IMG",
+        }
+        if key in integer_fields:
+            value = int(value)
+            if key in {"QUEUE_LIMIT", "PLAYLIST_LIMIT"} and value < 1:
+                raise ValueError("limit must be positive")
+        elif key == "DURATION_LIMIT":
+            value = int(value)
+            if value < 1:
+                raise ValueError("duration must be positive")
+            config.DURATION_LIMIT = value * 60
+        elif key in boolean_fields:
+            value = str(value).lower() in {"1", "true", "yes", "on"}
+        elif key == "COOKIES_URL":
+            value = [url for url in str(value).split() if "batbin.me" in url]
+        elif key in string_fields:
+            value = str(value).strip()
+        else:
+            raise ValueError("setting is not owner-manageable")
+
+        setattr(config, key, value)
+        if key == "BOT_NAME":
+            from anony import app
+            app.name = value
+        elif key == "LOGGER_ID":
+            from anony import app
+            app.logger = value
+
+    async def set_runtime_config(self, key: str, value) -> None:
+        self._apply_runtime_value(key, value)
+        await self.cache.update_one(
+            {"_id": "runtime_config"}, {"$set": {key: value}}, upsert=True
+        )
+
+    def get_runtime_config(self, key: str):
+        if key == "DURATION_LIMIT":
+            return int(config.DURATION_LIMIT / 60)
+        value = getattr(config, key)
+        if key == "COOKIES_URL":
+            return " ".join(value)
+        return value
+
     async def get_start_image(self):
         doc = await self.cache.find_one({"_id": "ui"})
         return doc.get("start_image") if doc and doc.get("start_image") else config.START_IMG

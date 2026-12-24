@@ -105,6 +105,31 @@ async def panel_admin(_, query: types.CallbackQuery):
     )
 
 
+@app.on_callback_query(filters.regex(r"^owner_config(?:\s+[A-Z_]+)?$") & filters.user(app.owner))
+async def owner_config(_, query: types.CallbackQuery):
+    parts = query.data.split(maxsplit=1)
+    if len(parts) == 1:
+        await query.answer()
+        return await _edit_panel(
+            query,
+            "<b>⚙ Owner Settings</b>\n\n"
+            "Choose a setting. Secrets such as BOT_TOKEN, MONGO_URL, SESSION, "
+            "API_HASH and API_KEY are intentionally not editable from Telegram.",
+            buttons.owner_config_markup(),
+        )
+
+    key = parts[1].strip()
+    db.set_panel_input(query.message.chat.id, query.from_user.id, f"config:{key}")
+    await query.answer()
+    return await _edit_panel(
+        query,
+        f"<b>⚙ Edit {key}</b>\n\n"
+        "Send the new value as your next private message.\n"
+        "Send /cancel to cancel this change.",
+        buttons.owner_config_markup(),
+    )
+
+
 @app.on_callback_query(filters.regex(r"^panel logger$") & app.sudoers)
 @lang.language()
 async def panel_logger(_, query: types.CallbackQuery):
@@ -146,11 +171,37 @@ async def panel_controls(_, query: types.CallbackQuery):
 @app.on_message(filters.text & ~app.bl_users, group=2)
 @lang.language()
 async def panel_text_input(_, message: types.Message):
-    if not message.text or message.text.startswith("/"):
+    if not message.text:
         return
     pending = db.get_panel_input(message.chat.id, message.from_user.id)
     if not pending or pending.get("query"):
         return
+
+    if message.text.strip().lower() == "/cancel":
+        db.pop_panel_input(message.chat.id, message.from_user.id)
+        return await message.reply_text(
+            "<b>Change cancelled.</b>",
+            reply_markup=buttons.owner_config_markup(),
+        )
+
+    if message.text.startswith("/"):
+        return
+
+    if pending["mode"].startswith("config:"):
+        key = pending["mode"].split(":", 1)[1]
+        db.pop_panel_input(message.chat.id, message.from_user.id)
+        try:
+            await db.set_runtime_config(key, message.text.strip())
+        except (TypeError, ValueError):
+            return await message.reply_text(
+                "<b>Invalid value.</b>\n\n"
+                "Please send a valid value and try again from Owner Settings.",
+                reply_markup=buttons.owner_config_markup(),
+            )
+        return await message.reply_text(
+            f"<b>✅ {key} updated successfully.</b>",
+            reply_markup=buttons.owner_config_markup(),
+        )
 
     db.set_panel_input(
         message.chat.id,
