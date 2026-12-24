@@ -130,9 +130,14 @@ async def play_hndlr(
             file.file_path = fname
         else:
             await sent.edit_text(m.lang["play_downloading"])
-            file.file_path = await yt.download(file.id, video=video)
+            # Resolve a direct media URL first; fall back to a full download
+            # only when the extractor or voice-chat client cannot use it.
+            file.file_path = await yt.stream(file.id, video=video)
+            if not file.file_path:
+                file.file_path = await yt.download(file.id, video=video)
 
-    if not file.file_path or not Path(file.file_path).is_file():
+    is_remote = isinstance(file.file_path, str) and file.file_path.startswith(("http://", "https://"))
+    if not file.file_path or (not is_remote and not Path(file.file_path).is_file()):
         return await sent.edit_text(
             m.lang["error_no_file"].format(config.SUPPORT_CHAT)
         )

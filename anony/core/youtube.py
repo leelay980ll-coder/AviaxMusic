@@ -22,6 +22,8 @@ class YouTube:
     def __init__(self):
         self.api = None
         self.download_locks: dict[str, asyncio.Lock] = {}
+        self.stream_locks: dict[str, asyncio.Lock] = {}
+        self.stream_cache: dict[tuple[str, bool], tuple[float, str]] = {}
         self.search_cache: dict[tuple[str, bool], tuple[float, Track]] = {}
         self.base = "https://www.youtube.com/watch?v="
         self.cookies = []
@@ -129,6 +131,54 @@ class YouTube:
         except Exception:
             pass
         return tracks
+
+    async def stream(self, video_id: str, video: bool = False) -> str | None:
+        """Resolve a short-lived media URL so playback can start without a full download."""
+        cache_key = (video_id, video)
+        cached = self.stream_cache.get(cache_key)
+        if cached and time.monotonic() - cached[0] < 300:
+            return cached[1]
+
+        lock = self.stream_locks.setdefault(video_id, asyncio.Lock())
+        async with lock:
+            cached = self.stream_cache.get(cache_key)
+            if cached and time.monotonic() - cached[0] < 300:
+                return cached[1]
+            try:
+                url = self.base + video_id
+                cookie = self.get_cookies()
+                opts = {
+                    "quiet": True,
+                    "noplaylist": True,
+                    "geo_bypass": True,
+                    "no_warnings": True,
+                    "nocheckcertificate": True,
+                    "cookiefile": cookie,
+                    "format": (
+                        "bestvideo[height<=?720]+bestaudio/best[height<=?720]"
+                        if video
+                        else "bestaudio[acodec=opus]/bestaudio"
+                    ),
+                }
+
+                def _extract():
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        info = ydl.extract_info(url, download=False)
+                        return info.get("url") if info else None
+
+                stream_url = await asyncio.wait_for(
+                    asyncio.to_thread(_extract),
+                    timeout=min(config.DOWNLOAD_TIMEOUT, 45),
+                )
+                if stream_url:
+                    self.stream_cache[cache_key] = (time.monotonic(), stream_url)
+                    if len(self.stream_cache) > 128:
+                        oldest = min(self.stream_cache, key=lambda key: self.stream_cache[key][0])
+                        self.stream_cache.pop(oldest, None)
+                    return stream_url
+            except Exception as exc:
+                logger.warning("Direct stream resolve failed for %s: %s", video_id, exc)
+            return None
 
     async def download(self, video_id: str, video: bool = False) -> str | None:
         lock = self.download_locks.setdefault(video_id, asyncio.Lock())
