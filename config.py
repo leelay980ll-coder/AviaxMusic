@@ -37,6 +37,8 @@ class Config:
     
         self.THUMB_GEN: bool = getenv("THUMB_GEN", "True").lower() == "true"
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
+        self.DOWNLOAD_TIMEOUT = int(getenv("DOWNLOAD_TIMEOUT", 180))
+        self.DOWNLOAD_RETRIES = max(1, int(getenv("DOWNLOAD_RETRIES", 3)))
 
         self.LANG_CODE = getenv("LANG_CODE", "en")
 

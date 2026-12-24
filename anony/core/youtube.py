@@ -20,6 +20,7 @@ from anony.helpers import NexGenApi, Track, utils
 class YouTube:
     def __init__(self):
         self.api = None
+        self.download_locks: dict[str, asyncio.Lock] = {}
         self.base = "https://www.youtube.com/watch?v="
         self.cookies = []
         self.checked = False
@@ -118,52 +119,63 @@ class YouTube:
         return tracks
 
     async def download(self, video_id: str, video: bool = False) -> str | None:
-        if self.api:
-            print(0)
-            if file_path := await self.api.download(video_id, video):
-                print(1)
-                return file_path
+        lock = self.download_locks.setdefault(video_id, asyncio.Lock())
+        async with lock:
+            ext = "mp4" if video else "webm"
+            filename = Path(f"downloads/{video_id}.{ext}")
+            if filename.is_file() and filename.stat().st_size > 0:
+                return str(filename)
 
-        url = self.base + video_id
-        ext = "mp4" if video else "webm"
-        filename = f"downloads/{video_id}.{ext}"
-
-        if Path(filename).exists():
-            return filename
-
-        cookie = self.get_cookies()
-        base_opts = {
-            "outtmpl": "downloads/%(id)s.%(ext)s",
-            "quiet": True,
-            "noplaylist": True,
-            "geo_bypass": True,
-            "no_warnings": True,
-            "overwrites": False,
-            "nocheckcertificate": True,
-            "cookiefile": cookie,
-        }
-
-        if video:
-            ydl_opts = {
-                **base_opts,
-                "format": "(bestvideo[height<=?720][width<=?1280][ext=mp4])+(bestaudio)",
-                "merge_output_format": "mp4",
-            }
-        else:
-            ydl_opts = {
-                **base_opts,
-                "format": "bestaudio[ext=webm][acodec=opus]",
-            }
-
-        def _download():
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            for attempt in range(1, config.DOWNLOAD_RETRIES + 1):
                 try:
-                    ydl.download([url])
-                except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError):
-                    return None
-                except Exception as ex:
-                    logger.warning("Download failed: %s", ex)
-                    return None
-            return filename
+                    if self.api:
+                        file_path = await asyncio.wait_for(
+                            self.api.download(video_id, video),
+                            timeout=config.DOWNLOAD_TIMEOUT,
+                        )
+                        if file_path and Path(file_path).is_file():
+                            return file_path
 
-        return await asyncio.to_thread(_download)
+                    url = self.base + video_id
+                    cookie = self.get_cookies()
+                    base_opts = {
+                        "outtmpl": "downloads/%(id)s.%(ext)s",
+                        "quiet": True,
+                        "noplaylist": True,
+                        "geo_bypass": True,
+                        "no_warnings": True,
+                        "overwrites": False,
+                        "nocheckcertificate": True,
+                        "cookiefile": cookie,
+                    }
+                    if video:
+                        ydl_opts = {
+                            **base_opts,
+                            "format": "(bestvideo[height<=?720][width<=?1280][ext=mp4])+(bestaudio)",
+                            "merge_output_format": "mp4",
+                        }
+                    else:
+                        ydl_opts = {
+                            **base_opts,
+                            "format": "bestaudio[ext=webm][acodec=opus]",
+                        }
+
+                    def _download():
+                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                            ydl.download([url])
+
+                    await asyncio.wait_for(
+                        asyncio.to_thread(_download),
+                        timeout=config.DOWNLOAD_TIMEOUT,
+                    )
+                    if filename.is_file() and filename.stat().st_size > 0:
+                        return str(filename)
+                except asyncio.TimeoutError:
+                    logger.warning("Download timed out for %s (attempt %s)", video_id, attempt)
+                except (yt_dlp.utils.DownloadError, yt_dlp.utils.ExtractorError) as exc:
+                    logger.warning("Download failed for %s (attempt %s): %s", video_id, attempt, exc)
+                except Exception as exc:
+                    logger.warning("Download failed for %s (attempt %s): %s", video_id, attempt, exc)
+                if attempt < config.DOWNLOAD_RETRIES:
+                    await asyncio.sleep(min(2 ** attempt, 8))
+            return None

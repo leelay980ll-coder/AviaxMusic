@@ -3,6 +3,8 @@
 # This file is part of AnonXMusic
 
 
+import asyncio
+
 from ntgcalls import (ConnectionNotFound, TelegramServerError,
                       RTMPStreamingUnsupported, ConnectionError)
 from pyrogram.errors import (ChatSendMediaForbidden, ChatSendPhotosForbidden,
@@ -19,6 +21,27 @@ from anony.helpers import Media, Track, buttons
 class TgCall(PyTgCalls):
     def __init__(self):
         self.clients = []
+        self.prefetch_tasks: dict[int, asyncio.Task] = {}
+
+    async def _prefetch_next(self, chat_id: int) -> None:
+        next_media = queue.get_next(chat_id, check=True)
+        if not isinstance(next_media, Track) or next_media.file_path:
+            return
+        try:
+            next_media.file_path = await yt.download(
+                next_media.id,
+                video=next_media.video,
+            )
+        except Exception as exc:
+            logger.warning("Prefetch failed for %s: %s", next_media.id, exc)
+
+    def _schedule_prefetch(self, chat_id: int) -> None:
+        task = self.prefetch_tasks.get(chat_id)
+        if task and not task.done():
+            return
+        self.prefetch_tasks[chat_id] = asyncio.create_task(
+            self._prefetch_next(chat_id)
+        )
 
     async def pause(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
@@ -115,6 +138,7 @@ class TgCall(PyTgCalls):
                             reply_markup=keyboard,
                         )
                     media.message_id = sent.id
+                self._schedule_prefetch(chat_id)
         except FileNotFoundError:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             await self.play_next(chat_id)

@@ -126,11 +126,16 @@ async def play_hndlr(
 
     if not file.file_path:
         fname = f"downloads/{file.id}.{'mp4' if video else 'webm'}"
-        if Path(fname).exists():
+        if Path(fname).is_file() and Path(fname).stat().st_size > 0:
             file.file_path = fname
         else:
             await sent.edit_text(m.lang["play_downloading"])
             file.file_path = await yt.download(file.id, video=video)
+
+    if not file.file_path or not Path(file.file_path).is_file():
+        return await sent.edit_text(
+            m.lang["error_no_file"].format(config.SUPPORT_CHAT)
+        )
 
     await anon.play_media(chat_id=m.chat.id, message=sent, media=file)
     if not tracks:
