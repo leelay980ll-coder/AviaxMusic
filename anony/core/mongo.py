@@ -28,6 +28,7 @@ class MongoDB:
         self.notified = []
         self.cache = self.db.cache
         self.logger = False
+        self.image_waiting = set()
 
         self.assistant = {}
         self.assistantdb = self.db.assistant
@@ -245,6 +246,18 @@ class MongoDB:
         await self.cache.update_one(
             {"_id": "logger"},
             {"$set": {"status": status}},
+            upsert=True,
+        )
+
+    # UI METHODS
+    async def get_start_image(self):
+        doc = await self.cache.find_one({"_id": "ui"})
+        return doc.get("start_image") if doc and doc.get("start_image") else config.START_IMG
+
+    async def set_start_image(self, file_id: str) -> None:
+        await self.cache.update_one(
+            {"_id": "ui"},
+            {"$set": {"start_image": file_id}},
             upsert=True,
         )
 

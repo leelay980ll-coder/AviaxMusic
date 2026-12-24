@@ -143,30 +143,32 @@ class Inline:
         )
 
     def start_key(
-        self, lang: dict, private: bool = False
+        self, lang: dict, private: bool = False, admin: bool = False
     ) -> types.InlineKeyboardMarkup:
         rows = [
             [
                 self.ikb(
-                    text=lang["add_me"],
+                    text=f"🔵 {lang['add_me']}",
                     url=f"https://t.me/{app.username}?startgroup=true",
                 )
             ],
-            [self.ikb(text=lang["help"], callback_data="help")],
+            [self.ikb(text=f"🟢 {lang['help']}", callback_data="help")],
             [
-                self.ikb(text=lang["support"], url=config.SUPPORT_CHAT),
-                self.ikb(text=lang["channel"], url=config.SUPPORT_CHANNEL),
+                self.ikb(text=f"🔴 {lang['support']}", url=config.SUPPORT_CHAT),
+                self.ikb(text=f"🔵 {lang['channel']}", url=config.SUPPORT_CHANNEL),
             ],
         ]
         rows += [
             [
                 self.ikb(
-                    text=lang.get("creator", "Creator"),
+                    text=f"🟢 {lang.get('creator', 'Creator')}",
                     url=f"tg://user?id={config.CREATOR_ID}",
                 ),
-                self.ikb(text=lang["language"], callback_data="language"),
+                self.ikb(text=f"🔴 {lang['language']}", callback_data="language"),
             ]
         ]
+        if admin:
+            rows.append([self.ikb(text="🖼 Change Image", callback_data="ui image")])
         return self.ikm(rows)
 
     def yt_key(self, link: str) -> types.InlineKeyboardMarkup:

@@ -35,9 +35,13 @@ async def start(_, message: types.Message):
         else message.lang["start_gp"].format(app.name)
     )
 
-    key = buttons.start_key(message.lang, private)
+    key = buttons.start_key(
+        message.lang,
+        private,
+        admin=message.from_user.id in app.sudoers,
+    )
     await message.reply_photo(
-        photo=config.START_IMG,
+        photo=await db.get_start_image(),
         caption=_text,
         reply_markup=key,
         quote=not private,
@@ -83,3 +87,16 @@ async def _new_member(_, message: types.Message):
                 return
             await utils.send_log(message, True)
             await db.add_chat(message.chat.id)
+
+
+@app.on_message(filters.photo & app.sudoers, group=18)
+async def _set_start_image(_, message: types.Message):
+    if message.from_user.id not in db.image_waiting:
+        return
+
+    db.image_waiting.discard(message.from_user.id)
+    await db.set_start_image(message.photo.file_id)
+    await message.reply_text(
+        "<b>✅ Start Image updated.</b>\n\n"
+        "Send /start again to preview the new Rich Message image."
+    )
