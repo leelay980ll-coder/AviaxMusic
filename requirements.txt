@@ -1,7 +1,6 @@
 aiofiles~=25.1.0
 aiohttp~=3.13.3
 kurigram>=2.2.28
-imageio-ffmpeg>=0.6.0
 pillow~=12.1.0
 psutil~=7.2.1
 pymongo>=4.16.0
@@ -9,4 +8,4 @@ pytgcrypto>=1.2.11
 py-tgcalls~=2.2.10
 py-yt-search~=0.6.1
 python-dotenv~=1.2.1
-yt-dlp[default]>=2026.3.13
+yt-dlp>=2026.3.13

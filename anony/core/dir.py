@@ -8,6 +8,7 @@ import os
 import platform
 import shutil
 import stat
+import tarfile
 import zipfile
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -20,6 +21,11 @@ DENO_URL = (
     "https://github.com/denoland/deno/releases/latest/download/"
     "deno-{arch}-unknown-linux-gnu.zip"
 )
+# Static FFmpeg builds (no root, no apt). Downloaded once on first run.
+FFMPEG_URL = (
+    "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/"
+    "ffmpeg-master-latest-{arch}-gpl.tar.xz"
+)
 
 
 def _prepend_path(path: Path) -> None:
@@ -29,9 +35,72 @@ def _prepend_path(path: Path) -> None:
         os.environ["PATH"] = os.pathsep.join([str(path), *parts])
 
 
+def _deno_arch() -> str:
+    machine = platform.machine().lower()
+    if machine in ("x86_64", "amd64"):
+        return "x86_64"
+    if machine in ("aarch64", "arm64"):
+        return "aarch64"
+    return ""
+
+
+def _ffmpeg_arch() -> str:
+    machine = platform.machine().lower()
+    if machine in ("x86_64", "amd64"):
+        return "linux64"
+    if machine in ("aarch64", "arm64"):
+        return "linuxarm64"
+    return ""
+
+
+def _install_ffmpeg() -> bool:
+    """Download a static FFmpeg build into .tools/ (no root or apt needed)."""
+    try:
+        arch = _ffmpeg_arch()
+        if not arch:
+            logger.warning(f"Unsupported CPU architecture for FFmpeg: {platform.machine()}")
+            return False
+
+        TOOLS_DIR.mkdir(parents=True, exist_ok=True)
+        url = FFMPEG_URL.format(arch=arch)
+        logger.info(f"Downloading FFmpeg from {url} ...")
+        req = Request(url, headers={"User-Agent": "aviaxmusic-setup"})
+        with urlopen(req, timeout=300) as resp:
+            data = resp.read()
+
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:xz") as tf:
+            for member in tf.getmembers():
+                name = Path(member.name).name
+                if member.isfile() and name in ("ffmpeg", "ffprobe"):
+                    src = tf.extractfile(member)
+                    target = TOOLS_DIR / name
+                    with open(target, "wb") as fh:
+                        shutil.copyfileobj(src, fh)
+                    target.chmod(
+                        target.stat().st_mode
+                        | stat.S_IXUSR
+                        | stat.S_IXGRP
+                        | stat.S_IXOTH
+                    )
+
+        ffmpeg = TOOLS_DIR / "ffmpeg"
+        if not ffmpeg.exists():
+            logger.warning("FFmpeg archive did not contain a binary")
+            return False
+        _prepend_path(TOOLS_DIR)
+        logger.info(f"FFmpeg installed: {ffmpeg}")
+        return True
+    except Exception as exc:
+        logger.warning(f"FFmpeg install failed: {exc}")
+        return False
+
+
 def _configure_ffmpeg() -> bool:
     """Make an FFmpeg executable available to subprocess-based players."""
     if shutil.which("ffmpeg"):
+        return True
+    if (TOOLS_DIR / "ffmpeg").exists():
+        _prepend_path(TOOLS_DIR)
         return True
 
     try:
@@ -42,19 +111,10 @@ def _configure_ffmpeg() -> bool:
             _prepend_path(ffmpeg_path.parent)
             logger.info(f"Using bundled FFmpeg: {ffmpeg_path}")
             return True
-    except Exception as exc:
-        logger.warning(f"Bundled FFmpeg is unavailable: {exc}")
+    except Exception:
+        pass
 
-    return False
-
-
-def _deno_arch() -> str:
-    machine = platform.machine().lower()
-    if machine in ("x86_64", "amd64"):
-        return "x86_64"
-    if machine in ("aarch64", "arm64"):
-        return "aarch64"
-    return ""
+    return _install_ffmpeg()
 
 
 def _install_deno() -> bool:
