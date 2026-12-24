@@ -28,15 +28,10 @@ class TgCall(PyTgCalls):
         if not isinstance(next_media, Track) or next_media.file_path:
             return
         try:
-            next_media.file_path = await yt.stream(
+            next_media.file_path = await yt.download(
                 next_media.id,
                 video=next_media.video,
             )
-            if not next_media.file_path:
-                next_media.file_path = await yt.download(
-                    next_media.id,
-                    video=next_media.video,
-                )
         except Exception as exc:
             logger.warning("Prefetch failed for %s: %s", next_media.id, exc)
 
@@ -87,17 +82,7 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             return await self.play_next(chat_id)
 
-        is_remote_stream = isinstance(media.file_path, str) and media.file_path.startswith(("http://", "https://"))
         ffmpeg_parameters = None
-        # Direct YouTube URLs are latency-sensitive and can make ntgcalls
-        # tear down the transport when an FFmpeg filter is attached. Keep
-        # remote playback raw; apply 9D only after a local fallback download.
-        if (
-            not is_remote_stream
-            and config.AUDIO_PROFILE not in {"off", "none", "flat"}
-            and config.AUDIO_FILTER
-        ):
-            ffmpeg_parameters = f"-af {config.AUDIO_FILTER}"
         if seek_time > 1:
             ffmpeg_parameters = f"-ss {seek_time} {ffmpeg_parameters or ''}".strip()
 
@@ -241,9 +226,7 @@ class TgCall(PyTgCalls):
         _lang = await lang.get_lang(chat_id)
         msg = await app.send_message(chat_id=chat_id, text=_lang["play_next"])
         if not media.file_path:
-            media.file_path = await yt.stream(media.id, video=media.video)
-            if not media.file_path:
-                media.file_path = await yt.download(media.id, video=media.video)
+            media.file_path = await yt.download(media.id, video=media.video)
             if not media.file_path:
                 await self.play_next(chat_id)
                 return await msg.edit_text(
