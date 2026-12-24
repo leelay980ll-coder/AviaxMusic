@@ -87,8 +87,16 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             return await self.play_next(chat_id)
 
+        is_remote_stream = isinstance(media.file_path, str) and media.file_path.startswith(("http://", "https://"))
         ffmpeg_parameters = None
-        if config.AUDIO_PROFILE not in {"off", "none", "flat"} and config.AUDIO_FILTER:
+        # Direct YouTube URLs are latency-sensitive and can make ntgcalls
+        # tear down the transport when an FFmpeg filter is attached. Keep
+        # remote playback raw; apply 9D only after a local fallback download.
+        if (
+            not is_remote_stream
+            and config.AUDIO_PROFILE not in {"off", "none", "flat"}
+            and config.AUDIO_FILTER
+        ):
             ffmpeg_parameters = f"-af {config.AUDIO_FILTER}"
         if seek_time > 1:
             ffmpeg_parameters = f"-ss {seek_time} {ffmpeg_parameters or ''}".strip()
