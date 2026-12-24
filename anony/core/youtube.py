@@ -259,7 +259,7 @@ class YouTube:
                 sys.executable, "-m", "yt_dlp", "--quiet", "--no-warnings",
                 "--no-playlist", "--geo-bypass", "--no-check-certificates",
                 "--retries", "3", "--socket-timeout", "15",
-                "--concurrent-fragments", "4", "-o", "downloads/%(id)s.%(ext)s",
+                "--concurrent-fragments", "8", "-o", "downloads/%(id)s.%(ext)s",
             ]
             if cookie := self.get_cookies():
                 cmd += ["--cookies", cookie]
