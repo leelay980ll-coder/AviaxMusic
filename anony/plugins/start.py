@@ -34,10 +34,18 @@ async def start(_, message: types.Message):
         else message.lang["start_gp"].format(app.name)
     )
 
+    creator_username = None
+    try:
+        creator = await app.get_users(config.CREATOR_ID)
+        creator_username = creator.username
+    except Exception:
+        pass
+
     key = buttons.start_key(
         message.lang,
         private,
         admin=message.from_user.id in app.sudoers,
+        creator_username=creator_username,
     )
     await message.reply_photo(
         photo=await db.get_start_image(),

@@ -244,7 +244,11 @@ class Inline:
         return self.ikm(rows)
 
     def start_key(
-        self, lang: dict, private: bool = False, admin: bool = False
+        self,
+        lang: dict,
+        private: bool = False,
+        admin: bool = False,
+        creator_username: str = None,
     ) -> types.InlineKeyboardMarkup:
         rows = [
             [
@@ -253,19 +257,27 @@ class Inline:
                     url=f"https://t.me/{app.username}?startgroup=true",
                 )
             ],
-            [self.ikb(text=f"#g {lang['help']}", callback_data="help")],
+            [self.ikb(text=f"#r {lang['help']}", callback_data="help")],
             [
-                self.ikb(text=f"#r {lang['support']}", url=config.SUPPORT_CHAT),
+                self.ikb(text=f"#p {lang['support']}", url=config.SUPPORT_CHAT),
                 self.ikb(text=f"#p {lang['channel']}", url=config.SUPPORT_CHANNEL),
             ],
         ]
         rows += [
             [
                 self.ikb(
-                    text=f"#g {lang.get('creator', 'Creator')}",
-                    url=f"tg://user?id={config.CREATOR_ID}",
+                    text=(
+                        f"#g {lang.get('creator', 'Creator')}: @{creator_username}"
+                        if creator_username
+                        else f"#g {lang.get('creator', 'Creator')}"
+                    ),
+                    url=(
+                        f"https://t.me/{creator_username}"
+                        if creator_username
+                        else f"tg://user?id={config.CREATOR_ID}"
+                    ),
                 ),
-                self.ikb(text=f"#r {lang['language']}", callback_data="language"),
+                self.ikb(text=f"#g {lang['language']}", callback_data="language"),
             ]
         ]
         if admin:
