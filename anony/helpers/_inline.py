@@ -136,14 +136,14 @@ class Inline:
                         text=lang["play_mode"] + " ➜",
                         callback_data="settings",
                     ),
-                    self.ikb(text=admin_only, callback_data="settings play"),
+                    self.ikb(text=lang["help_0"] if admin_only else "Everyone", callback_data="settings play"),
                 ],
                 [
                     self.ikb(
                         text=lang["cmd_delete"] + " ➜",
                         callback_data="settings",
                     ),
-                    self.ikb(text=cmd_delete, callback_data="settings delete"),
+                    self.ikb(text="Delete" if cmd_delete else "Keep", callback_data="settings delete"),
                 ],
                 [
                     self.ikb(
