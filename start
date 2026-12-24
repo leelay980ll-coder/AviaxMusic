@@ -1,1 +1,4 @@
-python3 -m anony
+#!/usr/bin/env bash
+export PYTHONUNBUFFERED=1
+export PATH="$PWD/.tools:$PATH"
+exec python3 -u -m anony

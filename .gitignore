@@ -24,3 +24,7 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Downloaded runtime tools (ffmpeg/deno)
+.tools/
+.venv/

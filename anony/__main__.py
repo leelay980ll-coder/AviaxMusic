@@ -6,10 +6,12 @@
 import asyncio
 import signal
 import importlib
+import traceback
 from contextlib import suppress
 
 from anony import (anon, app, config, db, logger,
                    stop, thumb, userbot, yt)
+from anony.core import health
 from anony.plugins import all_modules
 
 
@@ -23,6 +25,7 @@ async def idle():
     await stop_event.wait()
 
 async def main():
+    health_task = asyncio.create_task(health.start())
     await db.connect()
     await app.boot()
     await userbot.boot()
@@ -43,6 +46,9 @@ async def main():
     logger.info(f"Loaded {len(app.sudoers)} sudo users.")
 
     await idle()
+    health_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await health_task
     await stop()
 
 
@@ -51,3 +57,10 @@ if __name__ == "__main__":
         asyncio.get_event_loop().run_until_complete(main())
     except KeyboardInterrupt:
         pass
+    except SystemExit as ex:
+        if ex.code:
+            logger.error(f"Startup aborted: {ex}")
+        raise
+    except Exception:
+        logger.error("Bot crashed:\n" + traceback.format_exc())
+        raise
