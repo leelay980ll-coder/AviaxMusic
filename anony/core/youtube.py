@@ -192,10 +192,9 @@ class YouTube:
                 return None
 
     async def resolve(self, video_id: str, video: bool = False) -> str | None:
-        """Cached file first, then direct stream, then full download."""
+        """Return only a local source; remote URLs are rejected by NTgCalls."""
         return (
             self.local_path(video_id, video)
-            or await self.stream(video_id, video)
             or await self.download(video_id, video)
         )
 
@@ -260,7 +259,7 @@ class YouTube:
                 sys.executable, "-m", "yt_dlp", "--quiet", "--no-warnings",
                 "--no-playlist", "--geo-bypass", "--no-check-certificates",
                 "--retries", "3", "--socket-timeout", "15",
-                "--limit-rate", "3M", "-o", "downloads/%(id)s.%(ext)s",
+                "--concurrent-fragments", "8", "-o", "downloads/%(id)s.%(ext)s",
             ]
             if cookie := self.get_cookies():
                 cmd += ["--cookies", cookie]

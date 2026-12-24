@@ -34,11 +34,6 @@ class TgCall(PyTgCalls):
         next_media = queue.get_next(chat_id, check=True)
         if isinstance(next_media, Track):
             yt.cache_later(next_media.id, next_media.video, delay=20)
-            # Look up the next link early so /skip starts faster.
-            if not yt.local_path(next_media.id, next_media.video):
-                task = asyncio.create_task(yt.stream(next_media.id, next_media.video))
-                self.resolve_tasks.add(task)
-                task.add_done_callback(self.resolve_tasks.discard)
 
     async def pause(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
@@ -122,7 +117,7 @@ class TgCall(PyTgCalls):
             if local := yt.local_path(media.id, media.video):
                 media.file_path = local
             elif media.file_path.startswith("http"):
-                media.file_path = await yt.stream(media.id, media.video) or media.file_path
+                media.file_path = await yt.download(media.id, video=media.video)
 
         try:
             try:
