@@ -4,6 +4,7 @@
 
 
 import pyrogram
+import inspect
 
 from anony import config, logger
 from anony.core import rich_ui
@@ -26,156 +27,185 @@ class Bot(pyrogram.Client):
         self.sudoers = pyrogram.filters.user(self.owner)
 
     async def send_message(self, chat_id, text, *args, **kwargs):
-        """Render every bot text message consistently; prefer native Rich Messages."""
+        """Send all HTML text through Telegram Rich Messages in private and group chats."""
         if isinstance(text, str):
             markup = kwargs.get("reply_markup")
             parse_mode = kwargs.get("parse_mode")
             mode = str(getattr(parse_mode, "value", parse_mode) or "HTML").upper()
-            rich = rich_ui.rich_input(text, markup) if mode == "HTML" and not args and not kwargs.get("entities") else None
-            if rich is not None and hasattr(self, "send_rich_message"):
-                options = {
-                    key: kwargs[key]
-                    for key in (
-                        "disable_notification", "message_thread_id", "direct_messages_topic_id",
-                        "ephemeral_message_parameters", "effect_id", "reply_parameters",
-                        "protect_content", "business_connection_id", "allow_paid_broadcast",
-                        "suggested_post_parameters",
-                    )
-                    if key in kwargs
-                }
-                reply_to = kwargs.get("reply_to_message_id")
-                if reply_to and "reply_parameters" not in options:
-                    options["reply_parameters"] = pyrogram.types.ReplyParameters(message_id=reply_to)
-                # Rich buttons are part of the rich message HTML, so don't send a second keyboard.
-                if markup is not None and not isinstance(markup, pyrogram.types.InlineKeyboardMarkup):
-                    options["reply_markup"] = markup
-                try:
-                    return await self.send_rich_message(chat_id, rich, **options)
-                except Exception as ex:
-                    logger.warning(f"Rich Message send failed; using regular message: {ex}")
-
-            kwargs["text"] = rich_ui.font_html(text) if mode == "HTML" else text
-            if mode == "HTML":
-                kwargs["text"] = rich_ui.quote_html(kwargs["text"])
-            if markup is not None:
-                kwargs["reply_markup"] = rich_ui.font_markup(markup)
-            return await super().send_message(chat_id, *args, **kwargs)
+            if mode != "HTML" or args or kwargs.get("entities"):
+                raise ValueError("Rich Message requires HTML text without positional extras or entities")
+            rich = rich_ui.rich_input(text, markup)
+            if rich is None:
+                raise ValueError("This keyboard contains a button type not supported by the Rich Message renderer")
+            options = self._rich_send_options(kwargs)
+            reply_to = kwargs.get("reply_to_message_id")
+            if reply_to and "reply_parameters" not in options:
+                options["reply_parameters"] = pyrogram.types.ReplyParameters(message_id=reply_to)
+            if markup is not None and not isinstance(markup, pyrogram.types.InlineKeyboardMarkup):
+                options["reply_markup"] = markup
+            return await self.send_rich_message(chat_id, rich, **options)
         return await super().send_message(chat_id, text, *args, **kwargs)
 
     async def edit_message_text(self, chat_id, message_id, text=None, *args, **kwargs):
-        """Edit using Rich Message HTML where possible; keep regular edit as fallback."""
+        """Edit all HTML text through Telegram Rich Messages."""
         if isinstance(text, str):
             markup = kwargs.get("reply_markup")
             parse_mode = kwargs.get("parse_mode")
             mode = str(getattr(parse_mode, "value", parse_mode) or "HTML").upper()
-            rich = rich_ui.rich_input(text, markup) if mode == "HTML" and not args and not kwargs.get("entities") else None
-            if rich is not None and hasattr(self, "edit_message_text"):
-                options = {}
-                if "business_connection_id" in kwargs:
-                    options["business_connection_id"] = kwargs["business_connection_id"]
-                if markup is not None and not isinstance(markup, pyrogram.types.InlineKeyboardMarkup):
-                    options["reply_markup"] = markup
-                try:
-                    return await super().edit_message_text(
-                        chat_id, message_id, text=None, rich_message=rich, **options
-                    )
-                except Exception as ex:
-                    logger.warning(f"Rich Message edit failed; using regular edit: {ex}")
-
-            kwargs["text"] = rich_ui.font_html(text) if mode == "HTML" else text
-            if mode == "HTML":
-                kwargs["text"] = rich_ui.quote_html(kwargs["text"])
-            if markup is not None:
-                kwargs["reply_markup"] = rich_ui.font_markup(markup)
-            return await super().edit_message_text(chat_id, message_id, *args, **kwargs)
+            if mode != "HTML" or args or kwargs.get("entities"):
+                raise ValueError("Rich Message edit requires HTML text without positional extras or entities")
+            rich = rich_ui.rich_input(text, markup)
+            if rich is None:
+                raise ValueError("This keyboard contains a button type not supported by the Rich Message renderer")
+            options = {}
+            if "business_connection_id" in kwargs:
+                options["business_connection_id"] = kwargs["business_connection_id"]
+            return await super().edit_message_text(
+                chat_id, message_id, text=None, rich_message=rich, **options
+            )
         return await super().edit_message_text(chat_id, message_id, text, *args, **kwargs)
 
+    @staticmethod
+    def _rich_send_options(values):
+        keys = (
+            "disable_notification", "message_thread_id", "direct_messages_topic_id",
+            "ephemeral_message_parameters", "effect_id", "reply_parameters",
+            "protect_content", "business_connection_id", "allow_paid_broadcast",
+            "suggested_post_parameters",
+        )
+        return {key: values[key] for key in keys if key in values and values[key] is not None}
+
+    async def _send_rich_media(self, method, media_arg, media_tag, media_type, *args, **kwargs):
+        """Send media and its caption/buttons in a single native Rich Message."""
+        sender = getattr(super(), method)
+        values = inspect.signature(sender).bind_partial(*args, **kwargs).arguments
+        chat_id = values["chat_id"]
+        media = values[media_arg]
+        markup = values.get("reply_markup")
+        caption = values.get("caption") or ""
+        if not isinstance(caption, str):
+            raise TypeError("Rich Message media captions must be strings")
+
+        media_options = {}
+        accepted = inspect.signature(media_type).parameters
+        for key in accepted:
+            if key not in {"media", "caption", "parse_mode", "caption_entities"} and values.get(key) is not None:
+                media_options[key] = values[key]
+        rich_media = media_type(media, caption="", **media_options)
+        rich_body = rich_ui.rich_html(caption, markup)
+        if rich_body is None:
+            raise ValueError("This keyboard contains a button type not supported by the Rich Message renderer")
+        content = f'<{media_tag} src="tg://{media_arg}?id=aviax_media"'
+        if media_tag == "img":
+            content += "/>"
+        else:
+            content += ">"
+            content += f"</{media_tag}>"
+        if rich_body:
+            content += "<br/>" + rich_body
+        rich = pyrogram.types.InputRichMessage(
+            html=content,
+            media=[pyrogram.types.InputRichMessageMedia(id="aviax_media", media=rich_media)],
+        )
+        options = self._rich_send_options(values)
+        reply_to = values.get("reply_to_message_id")
+        if reply_to and "reply_parameters" not in options:
+            reply_options = {"message_id": reply_to}
+            reply_chat = values.get("reply_to_chat_id")
+            if reply_chat is not None:
+                reply_options["chat_id"] = reply_chat
+            options["reply_parameters"] = pyrogram.types.ReplyParameters(**reply_options)
+        if markup is not None and not isinstance(markup, pyrogram.types.InlineKeyboardMarkup):
+            options["reply_markup"] = markup
+        try:
+            return await self.send_rich_message(chat_id, rich, **options)
+        except Exception as ex:
+            logger.error(f"Rich media send failed for {method}: {ex}")
+            raise
+
     async def send_photo(self, chat_id, photo, *args, **kwargs):
-        """Prefer Rich Message photo blocks so photo keyboards use native rich buttons."""
-        caption = kwargs.get("caption")
-        positional_caption = caption is None and bool(args) and isinstance(args[0], str)
-        if positional_caption:
-            caption = args[0]
-        markup = kwargs.get("reply_markup")
-        if isinstance(caption, str) and (not args or (positional_caption and len(args) == 1)) and not kwargs.get("caption_entities"):
-            body = rich_ui.rich_html(caption, markup)
-            if body is not None and hasattr(self, "send_rich_message"):
-                try:
-                    rich = pyrogram.types.InputRichMessage(
-                        html=f'<img src="tg://photo?id=aviax_start"/><br/>{body}',
-                        media=[pyrogram.types.InputRichMessageMedia(
-                            id="aviax_start", media=pyrogram.types.InputMediaPhoto(photo)
-                        )],
-                    )
-                    options = {
-                        key: kwargs[key]
-                        for key in (
-                            "disable_notification", "message_thread_id", "direct_messages_topic_id",
-                            "ephemeral_message_parameters", "effect_id", "reply_parameters",
-                            "protect_content", "business_connection_id", "allow_paid_broadcast",
-                            "suggested_post_parameters",
-                        )
-                        if key in kwargs
-                    }
-                    reply_to = kwargs.get("reply_to_message_id")
-                    if reply_to and "reply_parameters" not in options:
-                        options["reply_parameters"] = pyrogram.types.ReplyParameters(message_id=reply_to)
-                    if markup is not None and not isinstance(markup, pyrogram.types.InlineKeyboardMarkup):
-                        options["reply_markup"] = markup
-                    return await self.send_rich_message(chat_id, rich, **options)
-                except Exception as ex:
-                    logger.warning(f"Rich photo send failed; using regular photo: {ex}")
-        if isinstance(caption, str):
-            styled_caption = rich_ui.quote_html(rich_ui.font_html(caption))
-            if positional_caption:
-                args = (styled_caption, *args[1:])
-            else:
-                kwargs["caption"] = styled_caption
-        if markup is not None:
-            kwargs["reply_markup"] = rich_ui.font_markup(markup)
-        return await super().send_photo(chat_id, photo, *args, **kwargs)
+        return await self._send_rich_media(
+            "send_photo", "photo", "img", pyrogram.types.InputMediaPhoto,
+            chat_id, photo, *args, **kwargs,
+        )
 
     async def edit_message_reply_markup(self, chat_id, message_id, *args, **kwargs):
-        markup = kwargs.get("reply_markup")
-        if markup is not None:
-            kwargs["reply_markup"] = rich_ui.font_markup(markup)
-        return await super().edit_message_reply_markup(chat_id, message_id, *args, **kwargs)
+        markup = kwargs.get("reply_markup", args[0] if args else None)
+        message = await self.get_messages(chat_id, message_id)
+        rich = self._rich_message_from_existing(message, markup)
+        return await super().edit_message_text(chat_id, message_id, text=None, rich_message=rich)
 
-    async def _send_caption_media(self, method, *args, **kwargs):
-        """Common caption styling for audio/video/animation/document/voice sends."""
-        positional = list(args)
-        if len(positional) > 2 and isinstance(positional[2], str):
-            positional[2] = rich_ui.quote_html(rich_ui.font_html(positional[2]))
-        elif isinstance(kwargs.get("caption"), str):
-            kwargs["caption"] = rich_ui.quote_html(rich_ui.font_html(kwargs["caption"]))
-        markup = kwargs.get("reply_markup")
-        if markup is not None:
-            kwargs["reply_markup"] = rich_ui.font_markup(markup)
-        return await getattr(super(), method)(*positional, **kwargs)
+    async def _send_caption_media(self, method, media_arg, media_tag, media_type, *args, **kwargs):
+        return await self._send_rich_media(
+            method, media_arg, media_tag, media_type, *args, **kwargs
+        )
 
     async def send_audio(self, *args, **kwargs):
-        return await self._send_caption_media("send_audio", *args, **kwargs)
+        return await self._send_caption_media("send_audio", "audio", "audio", pyrogram.types.InputMediaAudio, *args, **kwargs)
 
     async def send_video(self, *args, **kwargs):
-        return await self._send_caption_media("send_video", *args, **kwargs)
+        return await self._send_caption_media("send_video", "video", "video", pyrogram.types.InputMediaVideo, *args, **kwargs)
 
     async def send_animation(self, *args, **kwargs):
-        return await self._send_caption_media("send_animation", *args, **kwargs)
+        return await self._send_caption_media("send_animation", "animation", "video", pyrogram.types.InputMediaAnimation, *args, **kwargs)
 
     async def send_document(self, *args, **kwargs):
-        return await self._send_caption_media("send_document", *args, **kwargs)
+        return await self._send_caption_media("send_document", "document", "tg-document", pyrogram.types.InputMediaDocument, *args, **kwargs)
 
     async def send_voice(self, *args, **kwargs):
-        return await self._send_caption_media("send_voice", *args, **kwargs)
+        return await self._send_caption_media("send_voice", "voice", "audio", pyrogram.types.InputMediaVoiceNote, *args, **kwargs)
 
     async def edit_message_caption(self, *args, **kwargs):
-        caption = kwargs.get("caption")
-        if isinstance(caption, str):
-            kwargs["caption"] = rich_ui.quote_html(rich_ui.font_html(caption))
-        markup = kwargs.get("reply_markup")
-        if markup is not None:
-            kwargs["reply_markup"] = rich_ui.font_markup(markup)
-        return await super().edit_message_caption(*args, **kwargs)
+        values = inspect.signature(super().edit_message_caption).bind_partial(*args, **kwargs).arguments
+        chat_id = values["chat_id"]
+        message_id = values["message_id"]
+        caption = values.get("caption") or ""
+        markup = values.get("reply_markup")
+        message = await self.get_messages(chat_id, message_id)
+        rich = self._rich_message_from_existing(message, markup, caption=caption)
+        options = {}
+        if values.get("business_connection_id") is not None:
+            options["business_connection_id"] = values["business_connection_id"]
+        if values.get("show_caption_above_media") is not None:
+            options["show_caption_above_media"] = values["show_caption_above_media"]
+        return await super().edit_message_text(
+            chat_id, message_id, text=None, rich_message=rich, **options
+        )
+
+    @staticmethod
+    def _rich_message_from_existing(message, markup=None, caption=None):
+        """Rebuild an existing text/media message with native Rich HTML and buttons."""
+        if message is None:
+            raise ValueError("Cannot convert a missing message to a Rich Message")
+        if caption is None:
+            text = getattr(message, "caption", None) or getattr(message, "text", None) or ""
+        else:
+            text = caption
+        rich_body = rich_ui.rich_html(text, markup)
+        if rich_body is None:
+            raise ValueError("This keyboard contains a button type not supported by the Rich Message renderer")
+        media_map = (
+            ("photo", "photo", "img", pyrogram.types.InputMediaPhoto),
+            ("animation", "animation", "video", pyrogram.types.InputMediaAnimation),
+            ("video", "video", "video", pyrogram.types.InputMediaVideo),
+            ("audio", "audio", "audio", pyrogram.types.InputMediaAudio),
+            ("document", "document", "tg-document", pyrogram.types.InputMediaDocument),
+            ("voice", "voice", "audio", pyrogram.types.InputMediaVoiceNote),
+        )
+        for attribute, media_id, tag, input_type in media_map:
+            obj = getattr(message, attribute, None)
+            file_id = getattr(obj, "file_id", None) if obj else None
+            if not file_id:
+                continue
+            media_key = "edited_media"
+            source = f'<{tag} src="tg://{media_id}?id={media_key}"'
+            source += "/>" if tag == "img" else f"></{tag}>"
+            rich = pyrogram.types.InputRichMessage(
+                html=source + ("<br/>" + rich_body if rich_body else ""),
+                media=[pyrogram.types.InputRichMessageMedia(id=media_key, media=input_type(file_id))],
+            )
+            return rich
+        return rich_ui.rich_input(text, markup)
 
     async def boot(self):
         """

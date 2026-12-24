@@ -99,11 +99,14 @@ def _button_markup(markup) -> str | None:
                 attr = f'type="callback_data" data="{html.escape(str(value), quote=True)}"'
             elif data.get("url"):
                 attr = f'type="url" url="{html.escape(str(data["url"]), quote=True)}"'
+            elif data.get("copy_text") is not None:
+                copied = getattr(data["copy_text"], "text", data["copy_text"])
+                attr = f'type="copy_text" text="{html.escape(str(copied), quote=True)}"'
             else:
                 return None
             buttons.append(f'<tg-button {attr} style="{style}">{text}</tg-button>')
         if buttons:
-            rows.append('<tg-button-row align="left">' + "".join(buttons) + "</tg-button-row>")
+            rows.append('<tg-button-row align="center">' + "".join(buttons) + "</tg-button-row>")
     return "<hr/>".join(rows)
 
 
