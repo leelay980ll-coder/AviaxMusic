@@ -1,0 +1,26 @@
+# Secrets and local configuration
+.env
+*.env.local
+
+# Runtime state and logs
+log.txt
+*.log
+cache/
+downloads/
+cookies/
+
+# Python/build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local database/session artifacts
+*.db
+*.session
+*.session-journal
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
