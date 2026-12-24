@@ -26,7 +26,7 @@ class Bot(pyrogram.Client):
 
     @staticmethod
     def _format_ui_text(text):
-        if not text or "<blockquote" in text:
+        if not text or not isinstance(text, str) or "<blockquote" in text:
             return text
         return f"<blockquote expandable>{text}</blockquote>"
 

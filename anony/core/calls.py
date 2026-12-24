@@ -82,6 +82,14 @@ class TgCall(PyTgCalls):
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
             return await self.play_next(chat_id)
 
+        ffmpeg_parameters = None
+        if config.AUDIO_PROFILE not in {"off", "none", "flat"} and config.AUDIO_FILTER:
+            # Keep the effect deliberately light: bass lift, stereo widening,
+            # and a limiter improve the sound without starving the VC stream.
+            ffmpeg_parameters = f"-af {config.AUDIO_FILTER}"
+        if seek_time > 1:
+            ffmpeg_parameters = f"-ss {seek_time} {ffmpeg_parameters or ''}".strip()
+
         stream = types.MediaStream(
             media_path=media.file_path,
             audio_parameters=types.AudioQuality.HIGH,
@@ -92,7 +100,7 @@ class TgCall(PyTgCalls):
                 if media.video
                 else types.MediaStream.Flags.IGNORE
             ),
-            ffmpeg_parameters=f"-ss {seek_time}" if seek_time > 1 else None,
+            ffmpeg_parameters=ffmpeg_parameters,
         )
         try:
             await client.play(
@@ -115,7 +123,7 @@ class TgCall(PyTgCalls):
                         await message.edit_media(
                             media=InputMediaPhoto(
                                 media=_thumb,
-                                caption=text,
+                                caption=app._format_ui_text(text),
                             ),
                             reply_markup=keyboard,
                         )
@@ -142,7 +150,10 @@ class TgCall(PyTgCalls):
                             generated = await thumb.generate(media)
                             if generated:
                                 await message.edit_media(
-                                    media=InputMediaPhoto(media=generated, caption=text),
+                                media=InputMediaPhoto(
+                                    media=generated,
+                                    caption=app._format_ui_text(text),
+                                ),
                                     reply_markup=keyboard,
                                 )
                         except Exception as exc:

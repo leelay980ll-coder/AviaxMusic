@@ -169,7 +169,7 @@ class YouTube:
                     else:
                         ydl_opts = {
                             **base_opts,
-                            "format": "bestaudio[ext=webm][acodec=opus]",
+                            "format": "bestaudio[ext=webm][acodec=opus]/bestaudio",
                         }
 
                     def _download():
