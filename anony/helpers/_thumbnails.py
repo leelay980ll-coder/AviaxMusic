@@ -21,6 +21,10 @@ class Thumbnail:
         self.font1 = ImageFont.truetype("anony/helpers/Raleway-Bold.ttf", 30)
         self.font2 = ImageFont.truetype("anony/helpers/Inter-Light.ttf", 30)
         self.session: aiohttp.ClientSession | None = None
+        # GaussianBlur(25) on 1280x720 is very CPU-heavy; render at most
+        # THUMB_CONCURRENCY (default 1) at a time so playback never stalls.
+        self._sem = asyncio.Semaphore(
+            getattr(config, "THUMB_CONCURRENCY", 1))
 
     async def start(self) -> None:
         self.session = aiohttp.ClientSession()
@@ -41,7 +45,8 @@ class Thumbnail:
 
             await self.save_thumb(temp, song.thumbnail)
             # Image work runs in a thread so it does not stall the bot.
-            return await asyncio.to_thread(self._render, song, temp, output, size)
+            async with self._sem:
+                return await asyncio.to_thread(self._render, song, temp, output, size)
         except Exception:
             return None
 

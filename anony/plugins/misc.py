@@ -40,26 +40,36 @@ async def auto_leave():
                 continue
 
 
-async def track_time():
-    while True:
-        await asyncio.sleep(1)
-        for chat_id in list(db.active_calls):
-            if not await db.playing(chat_id):
-                continue
-            media = queue.get_current(chat_id)
-            if not media:
-                continue
-            media.time += 1
+def _sync_media_time(media, is_playing: bool) -> int:
+    """Current position (seconds) derived from timestamps, no 1s tick loop.
+
+    While playing, position = media.time + elapsed since started_at.
+    While paused, started_at is None and media.time is frozen.
+    """
+    if media is None:
+        return 0
+    if is_playing and media.started_at is not None:
+        elapsed = int(time.monotonic() - media.started_at)
+        pos = media.time + max(0, elapsed)
+        if media.duration_sec:
+            pos = min(pos, media.duration_sec)
+        return pos
+    return media.time
 
 
 async def update_timer(length=10):
     while True:
-        await asyncio.sleep(7)
+        await asyncio.sleep(config.TIMER_UPDATE_INTERVAL)
         for chat_id in list(db.active_calls):
-            if not await db.playing(chat_id):
+            is_playing = await db.playing(chat_id)
+            media = queue.get_current(chat_id)
+            if not media:
+                continue
+            # Keep media.time fresh for seek/9D/vc_watcher readers.
+            media.time = _sync_media_time(media, is_playing)
+            if not is_playing:
                 continue
             try:
-                media = queue.get_current(chat_id)
                 duration, message_id = media.duration_sec, media.message_id
                 if not duration or not message_id or not media.time:
                     continue
@@ -102,6 +112,8 @@ async def vc_watcher(sleep=15):
             try:
                 client = await db.get_assistant(chat_id)
                 media = queue.get_current(chat_id)
+                if media:
+                    media.time = _sync_media_time(media, await db.playing(chat_id))
                 participants = await client.get_participants(chat_id)
                 if len(participants) < 2 and media.time > 30:
                     _lang = await lang.get_lang(chat_id)
@@ -127,5 +139,4 @@ if config.AUTO_END:
     tasks.append(asyncio.create_task(vc_watcher()))
 if config.AUTO_LEAVE:
     tasks.append(asyncio.create_task(auto_leave()))
-tasks.append(asyncio.create_task(track_time()))
 tasks.append(asyncio.create_task(update_timer()))

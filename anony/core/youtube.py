@@ -28,8 +28,10 @@ class YouTube:
         self.stream_cache: dict[tuple[str, bool], tuple[float, str]] = {}
         self.stream_headers: dict[str, dict] = {}
         self.cache_tasks: dict[tuple[str, bool], asyncio.Task] = {}
-        # One background download at a time so playback keeps the CPU.
-        self.cache_slot = asyncio.Semaphore(1)
+        # Background prefetch downloads (PREFETCH_CONCURRENCY, default 1)
+        # so playback always keeps the CPU.
+        self.cache_slot = asyncio.Semaphore(
+            getattr(config, "PREFETCH_CONCURRENCY", 1))
         self.search_cache: dict[tuple[str, bool], tuple[float, Track]] = {}
         self.base = "https://www.youtube.com/watch?v="
         self.cookies = []
@@ -166,7 +168,7 @@ class YouTube:
                 "cookiefile": self.get_cookies(),
                 # Video needs ONE url that carries both picture and sound.
                 "format": (
-                    "best[height<=?720][acodec!=none][vcodec!=none]"
+                    f"best[height<=?{config.VIDEO_MAX_HEIGHT}][acodec!=none][vcodec!=none]"
                     if video
                     else "bestaudio[acodec=opus]/bestaudio/best"
                 ),
@@ -259,12 +261,13 @@ class YouTube:
                 sys.executable, "-m", "yt_dlp", "--quiet", "--no-warnings",
                 "--no-playlist", "--geo-bypass", "--no-check-certificates",
                 "--retries", "3", "--socket-timeout", "15",
-                "--concurrent-fragments", "8", "-o", "downloads/%(id)s.%(ext)s",
+                "--concurrent-fragments", str(config.DOWNLOAD_CONCURRENT_FRAGMENTS),
+                "-o", "downloads/%(id)s.%(ext)s",
             ]
             if cookie := self.get_cookies():
                 cmd += ["--cookies", cookie]
             if video:
-                cmd += ["-f", "bestvideo[height<=?720][ext=mp4]+bestaudio/best[height<=?720]",
+                cmd += ["-f", f"bestvideo[height<=?{config.VIDEO_MAX_HEIGHT}][ext=mp4]+bestaudio/best[height<=?{config.VIDEO_MAX_HEIGHT}]",
                         "--merge-output-format", "mp4"]
             else:
                 cmd += ["-f", "bestaudio[acodec=opus]/bestaudio[ext=m4a]/bestaudio"]

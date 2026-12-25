@@ -5,6 +5,7 @@
 
 import asyncio
 import os
+import time
 
 from ntgcalls import (ConnectionNotFound, TelegramServerError,
                       RTMPStreamingUnsupported, ConnectionError)
@@ -37,11 +38,21 @@ class TgCall(PyTgCalls):
 
     async def pause(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
+        # Freeze position before pausing (timer loop derives it from timestamps).
+        media = queue.get_current(chat_id)
+        if media is not None and media.started_at is not None:
+            media.time += max(0, int(time.monotonic() - media.started_at))
+            if media.duration_sec:
+                media.time = min(media.time, media.duration_sec)
+            media.started_at = None
         await db.playing(chat_id, paused=True)
         return await client.pause(chat_id)
 
     async def resume(self, chat_id: int) -> bool:
         client = await db.get_assistant(chat_id)
+        media = queue.get_current(chat_id)
+        if media is not None:
+            media.started_at = time.monotonic()
         await db.playing(chat_id, paused=False)
         return await client.resume(chat_id)
 
@@ -95,7 +106,13 @@ class TgCall(PyTgCalls):
             return types.MediaStream(
                 media_path=path,
                 audio_parameters=types.AudioQuality.HIGH,
-                video_parameters=types.VideoQuality.HD_720p,
+                # 480p cap by default: 720p decode/encode is a major CPU/RAM
+                # sink on small VPS/containers (VIDEO_MAX_HEIGHT to raise).
+                video_parameters=(
+                    types.VideoQuality.SD_480p
+                    if config.VIDEO_MAX_HEIGHT <= 480
+                    else types.VideoQuality.HD_720p
+                ),
                 audio_flags=types.MediaStream.Flags.REQUIRED,
                 video_flags=(
                     types.MediaStream.Flags.AUTO_DETECT
@@ -137,8 +154,11 @@ class TgCall(PyTgCalls):
                     await _play(use_filter=False)
                 else:
                     raise
+            # Sync playback clock for the timestamp-based timer (no 1s loop).
+            # Runs for seek restarts too (seek_time>0), not just fresh plays.
+            media.time = seek_time if seek_time else 1
+            media.started_at = time.monotonic()
             if not seek_time:
-                media.time = 1
                 await db.add_call(chat_id)
                 text = _lang["play_media"].format(
                     media.url,
@@ -282,7 +302,7 @@ class TgCall(PyTgCalls):
     async def boot(self) -> None:
         PyTgCallsSession.notice_displayed = True
         for ub in userbot.clients:
-            client = PyTgCalls(ub, cache_duration=100)
+            client = PyTgCalls(ub, cache_duration=config.CALL_CACHE_DURATION)
             await client.start()
             self.clients.append(client)
             await self.decorators(client)

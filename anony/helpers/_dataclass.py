@@ -16,6 +16,9 @@ class Media:
     title: str = None
     url: str = None
     time: int = 0
+    # monotonic timestamp when `time` was last synced (None = not playing yet);
+    # lets the timer compute position on demand instead of a 1s tick loop.
+    started_at: float = None
     user: str = None
     video: bool = False
 
@@ -31,6 +34,7 @@ class Track:
     file_path: str = None
     message_id: int = 0
     time: int = 0
+    started_at: float = None
     thumbnail: str = None
     user: str = None
     view_count: str = None

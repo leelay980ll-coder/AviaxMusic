@@ -60,6 +60,31 @@ class Config:
         self.PING_IMG = getenv("PING_IMG", "anony/assets/celeste.jpg")
         self.START_IMG = getenv("START_IMG", "anony/assets/celeste.jpg")
 
+        # ── Low-load tuning (defaults keep CPU/RAM low; raise only if needed) ──
+        # Video height cap for /vplay (480p default: far less decode/encode CPU
+        # and bandwidth than 720p; set VIDEO_MAX_HEIGHT=720 to restore).
+        self.VIDEO_MAX_HEIGHT = max(144, int(getenv("VIDEO_MAX_HEIGHT", "480")))
+        # yt-dlp parallel fragment downloads (4 default; 8 was very bursty).
+        self.DOWNLOAD_CONCURRENT_FRAGMENTS = max(
+            1, int(getenv("DOWNLOAD_CONCURRENT_FRAGMENTS", "4")))
+        # Background prefetch downloads at once (1 default: playback first).
+        self.PREFETCH_CONCURRENCY = max(
+            1, int(getenv("PREFETCH_CONCURRENCY", "1")))
+        # Seconds between timer-button edits (10 default; was 7).
+        self.TIMER_UPDATE_INTERVAL = max(
+            5, int(getenv("TIMER_UPDATE_INTERVAL", "10")))
+        # Thumbnail generation: off by default (GaussianBlur on 1280x720 is
+        # the single most CPU-heavy background task). The uploaded PLAY_IMG
+        # is shown instead. Set THUMB_GEN=True to re-enable.
+        self.THUMB_GEN: bool = getenv("THUMB_GEN", "False").lower() == "true"
+        # If thumbnails are enabled, cap how many render at once.
+        self.THUMB_CONCURRENCY = max(
+            1, int(getenv("THUMB_CONCURRENCY", "1")))
+        # PyTgCalls frame cache per assistant client (seconds). 100 was
+        # memory-heavy; 30 is plenty for smooth playback.
+        self.CALL_CACHE_DURATION = max(
+            10, int(getenv("CALL_CACHE_DURATION", "30")))
+
     def check(self):
         missing = [
             var
