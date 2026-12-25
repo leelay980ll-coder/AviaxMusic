@@ -40,9 +40,9 @@ class Config:
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
         self.DOWNLOAD_TIMEOUT = int(getenv("DOWNLOAD_TIMEOUT", 180))
         self.DOWNLOAD_RETRIES = max(1, int(getenv("DOWNLOAD_RETRIES", 3)))
-        # 9D/effects are disabled entirely to keep streaming stutter-free.
-        self.NINE_D_ENABLED: bool = getenv("NINE_D_ENABLED", "False").lower() == "true"
-        self.AUDIO_PROFILE = getenv("AUDIO_PROFILE", "off").lower()
+        # 9D is enabled for the requested audio mode; /9d off remains available per chat.
+        self.NINE_D_ENABLED: bool = getenv("NINE_D_ENABLED", "True").lower() == "true"
+        self.AUDIO_PROFILE = getenv("AUDIO_PROFILE", "9d").lower()
         self.AUDIO_FILTER = getenv(
             "AUDIO_FILTER",
             "apulsator=hz=0.09:amount=0.8,aecho=0.8:0.85:40:0.2",

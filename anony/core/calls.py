@@ -66,9 +66,10 @@ class TgCall(PyTgCalls):
     ) -> None:
         client = await db.get_assistant(chat_id)
         _lang = await lang.get_lang(chat_id)
-        # 9D is opt-in and resets to off after every bot restart.
+        # Restore the configured audio mode after restart; /9d off remains per-chat.
         if chat_id not in self._effect_initialized:
-            self.no_9d.add(chat_id)
+            if not config.NINE_D_ENABLED:
+                self.no_9d.add(chat_id)
             self._effect_initialized.add(chat_id)
         # Owner-uploaded image (file ID) or local path; no image generation.
         _thumb = config.PLAY_IMG or config.DEFAULT_THUMB
