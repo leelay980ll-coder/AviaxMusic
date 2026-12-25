@@ -241,6 +241,7 @@ class Inline:
             ("PLAYLIST_LIMIT", "Playlist Limit"),
             ("AUTO_LEAVE", "Auto Leave"),
             ("AUTO_END", "Auto End"),
+            ("THUMB_GEN", "Thumbnail Generator"),
             ("VIDEO_PLAY", "Video Play"),
             ("LANG_CODE", "Language"),
             ("API_URL", "Audio API URL"),

@@ -316,8 +316,9 @@ class MongoDB:
         elif key in boolean_fields:
             value = str(value).lower() in {"1", "true", "yes", "on"}
             if key == "THUMB_GEN":
-                # The generator was removed; never re-enable it from old saves.
-                value = False
+                # Restore the requested generated-thumbnail mode even if an old
+                # runtime record stored the temporary disabled value.
+                value = True
         elif key == "COOKIES_URL":
             value = [url for url in str(value).split() if "batbin.me" in url]
         elif key in string_fields:

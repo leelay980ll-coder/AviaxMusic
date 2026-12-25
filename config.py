@@ -35,8 +35,8 @@ class Config:
         self.AUTO_LEAVE: bool = getenv("AUTO_LEAVE", "False").lower() == "true"
         self.AUTO_END: bool = getenv("AUTO_END", "False").lower() == "true"
 
-        # Thumbnail generator is removed; playback cards use an uploaded image.
-        self.THUMB_GEN: bool = False
+        # Restore the original generated thumbnails and uploaded play-image fallback.
+        self.THUMB_GEN: bool = getenv("THUMB_GEN", "True").lower() == "true"
         self.VIDEO_PLAY: bool = getenv("VIDEO_PLAY", "True").lower() == "true"
         self.DOWNLOAD_TIMEOUT = int(getenv("DOWNLOAD_TIMEOUT", 180))
         self.DOWNLOAD_RETRIES = max(1, int(getenv("DOWNLOAD_RETRIES", 3)))

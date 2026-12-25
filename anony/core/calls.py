@@ -15,7 +15,7 @@ from pytgcalls import PyTgCalls, exceptions, types
 from pytgcalls.pytgcalls_session import PyTgCallsSession
 
 from anony import (app, config, db, lang, logger,
-                   queue, userbot, yt)
+                   queue, thumb, userbot, yt)
 from anony.helpers import Media, Track, buttons
 
 
@@ -173,6 +173,22 @@ class TgCall(PyTgCalls):
                             reply_markup=keyboard,
                         )
                     media.message_id = sent.id
+                if config.THUMB_GEN and isinstance(media, Track):
+                    async def _upgrade_thumbnail():
+                        try:
+                            generated = await thumb.generate(media)
+                            if generated:
+                                await message.edit_media(
+                                    media=InputMediaPhoto(
+                                        media=generated,
+                                        caption=app._format_ui_text(text),
+                                    ),
+                                    reply_markup=keyboard,
+                                )
+                        except Exception as exc:
+                            logger.debug("Background thumbnail update failed: %s", exc)
+
+                    asyncio.create_task(_upgrade_thumbnail())
                 self._schedule_prefetch(chat_id)
         except FileNotFoundError:
             await message.edit_text(_lang["error_no_file"].format(config.SUPPORT_CHAT))
